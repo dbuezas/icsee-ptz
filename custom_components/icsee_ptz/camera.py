@@ -97,6 +97,15 @@ class ICSeeCamera(ICSeeEntity, Camera):
         # Snapshots come from the stream (via go2rtc); OPSNAP is not supported by many cameras
         return True
 
+    @property
+    def _stream(self) -> int:
+        # Multi-lens cameras have a sub stream for the first lens only: for the
+        # others it shows the first lens or nothing (#79). Their sub camera plays
+        # the main stream. Recorders (not IPC) have a sub stream on every channel
+        if self.device.device_type == "IPC" and self.channel > 0:
+            return 0
+        return self._subtype
+
     async def stream_source(self) -> str | None:
         device = self.device
         rtsp = _rtsp(self.coordinator)
@@ -106,7 +115,7 @@ class ICSeeCamera(ICSeeEntity, Camera):
             password = quote(device.password, safe="")
             return (
                 f"dvrip://{user}:{password}@{device.host}:{device.port}"
-                f"?channel={self.channel}&subtype={self._subtype}"
+                f"?channel={self.channel}&subtype={self._stream}"
             )
         if not rtsp.get("IsServer"):
             return None
@@ -118,7 +127,7 @@ class ICSeeCamera(ICSeeEntity, Camera):
         return (
             f"rtsp://{device.host}:{port}/user={device.username}"
             f"&password={device.password}"
-            f"&channel={self.channel + first}&stream={self._subtype}.sdp?real_stream"
+            f"&channel={self.channel + first}&stream={self._stream}.sdp?real_stream"
         )
 
     async def async_camera_image(

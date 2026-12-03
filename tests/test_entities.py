@@ -289,6 +289,18 @@ async def test_camera_needs_rtsp(
     assert await async_get_stream_source(hass, "camera.garten_sub_stream") == (
         "rtsp://192.0.2.10:554/user=admin&password=pa$s@1&channel=0&stream=1.sdp?real_stream"
     )
+    # Only their first lens has a sub stream: the others play the main stream (#79)
+    from custom_components.icsee_ptz.camera import ICSeeCamera
+
+    lens = ICSeeCamera(setup_integration.runtime_data.coordinator, "sub", 1, 2)
+    assert await lens.stream_source() == (
+        "rtsp://192.0.2.10:554/user=admin&password=pa$s@1&channel=2&stream=0.sdp?real_stream"
+    )
+    # Recorders have a sub stream on every channel
+    setup_integration.runtime_data.device.device_type = "DVR"
+    assert await lens.stream_source() == (
+        "rtsp://192.0.2.10:554/user=admin&password=pa$s@1&channel=3&stream=1.sdp?real_stream"
+    )
 
 
 async def test_speaker_volume(
