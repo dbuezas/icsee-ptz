@@ -470,7 +470,15 @@ def _intel264(coordinator: ICSeeCoordinator, field: str) -> bool:
     return bool(values) and _hex(values[0]) not in (None, 0)
 
 
-# Main stream "smart" encoding, as in the app: H264 / H264+ / H265X
+# Main stream "smart" encoding: off, "plus" (SmartH264) and "X" (SmartH264 and
+# SmartH264Plus). ICSee always calls them H264 / H264+ / H265X; XMEye Pro names
+# them after the main stream codec, which is clearer on H.265 cameras (#81).
+SMART_OFF, SMART_PLUS, SMART_X = range(3)
+SMART_OPTIONS = {
+    False: ("h264", "h264_plus", "h265x"),  # main stream codec H.264
+    True: ("h265", "h265_plus", "h265ai"),  # main stream codec H.265
+}
+
 SMART_ENCODE = ICSeeSelectEntityDescription(
     key="smart_encoding",
     translation_key="smart_encoding",
@@ -484,14 +492,23 @@ SMART_ENCODE = ICSeeSelectEntityDescription(
 class SmartEncodeSelect(ICSeeConfigEntity, SelectEntity):
     entity_description: ICSeeSelectEntityDescription
 
+    def _names(self) -> tuple[str, str, str]:
+        config = self.coordinator.channel_value("Simplify.Encode", self.channel)
+        codec = get_path(config, (encode.MAIN, "Video", "Compression"))
+        return SMART_OPTIONS[codec == "H.265"]
+
+    def _modes(self) -> list[int]:
+        modes = [SMART_OFF]
+        if _intel264(self.coordinator, "uIntel264"):
+            modes.append(SMART_PLUS)
+        if _intel264(self.coordinator, "uIntel264Plus"):
+            modes.append(SMART_X)
+        return modes
+
     @property
     def options(self) -> list[str]:
-        options = ["h264"]
-        if _intel264(self.coordinator, "uIntel264"):
-            options.append("h264_plus")
-        if _intel264(self.coordinator, "uIntel264Plus"):
-            options.append("h265x")
-        return options
+        names = self._names()
+        return [names[mode] for mode in self._modes()]
 
     @property
     def current_option(self) -> str | None:
@@ -500,9 +517,8 @@ class SmartEncodeSelect(ICSeeConfigEntity, SelectEntity):
             return None
         smart = get_path(value, ("Smart264V2", 0, "SmartH264"))
         plus = get_path(value, ("Smart264PlusV2", 0, "SmartH264Plus"))
-        if not smart:
-            return "h264"
-        return "h265x" if plus else "h264_plus"
+        mode = SMART_OFF if not smart else SMART_X if plus else SMART_PLUS
+        return self._names()[mode]
 
     async def async_select_option(self, option: str) -> None:
         if option not in self.options:
@@ -511,10 +527,11 @@ class SmartEncodeSelect(ICSeeConfigEntity, SelectEntity):
                 translation_key="invalid_option",
                 translation_placeholders={"option": option},
             )
+        mode = self._names().index(option)
         await self.async_write_fields(
             {
-                ("Smart264V2", 0, "SmartH264"): option != "h264",
-                ("Smart264PlusV2", 0, "SmartH264Plus"): 1 if option == "h265x" else 0,
+                ("Smart264V2", 0, "SmartH264"): mode != SMART_OFF,
+                ("Smart264PlusV2", 0, "SmartH264Plus"): 1 if mode == SMART_X else 0,
             }
         )
 

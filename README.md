@@ -214,7 +214,7 @@ Entities only appear if the camera supports them.
 | Frame rate | number | The maximum follows the camera's encoding limit and the video standard (25 PAL / 30 NTSC). |
 | Quality | select | *Bad* ... *Best*. Higher = better picture, more data. |
 | Codec | select | H.264 / H.265. H.265 uses less data but not every player supports it. |
-| Main stream smart encoding | select | Main stream: H.264, H.264+ or H.265X (smarter compression, less data). |
+| Main stream smart encoding | select | Main stream: H.264, H.264+ or H.265X (smarter compression, less data). When the main stream codec is H.265: H.265, H.265+ or H.265AI. |
 | Video standard | sensor | PAL (up to 25 fps) or NTSC (up to 30 fps). |
 | Bitrate | number | Target data rate in kbit/s. |
 | Bitrate control | select | *Constant* (steady data rate) or *Variable* (more data for busy scenes). |

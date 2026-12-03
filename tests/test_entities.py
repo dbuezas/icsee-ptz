@@ -521,6 +521,39 @@ async def test_image_and_alarm_settings(
     assert hass.states.get("select.garten_main_stream_smart_encoding").state == "h265x"
 
 
+async def test_smart_encoding_names_follow_main_codec(
+    hass: HomeAssistant, mock_device, config_entry
+) -> None:
+    """On H.265 the modes are H.265 / H.265+ / H.265AI, as in XMEye Pro (#81)."""
+    mock_device.configs["Simplify.Encode"][0]["MainFormat"]["Video"][
+        "Compression"
+    ] = "H.265"
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    entity_id = "select.garten_main_stream_smart_encoding"
+    state = hass.states.get(entity_id)
+    assert state.state == "h265"
+    assert set(state.attributes["options"]) <= {"h265", "h265_plus", "h265ai"}
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": entity_id, "option": "h265ai"},
+        blocking=True,
+    )
+    _name, value = mock_device.writes[-1]
+    assert value["Smart264V2"][0]["SmartH264"] is True
+    assert value["Smart264PlusV2"][0]["SmartH264Plus"] == 1
+    assert hass.states.get(entity_id).state == "h265ai"
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            "select",
+            "select_option",
+            {"entity_id": entity_id, "option": "h265x"},
+            blocking=True,
+        )
+
+
 async def test_sdk_header_settings(hass: HomeAssistant, setup_integration) -> None:
     states = {s.entity_id: s.state for s in hass.states.async_all()}
     assert states["switch.garten_image_stabilization"] == "off"
