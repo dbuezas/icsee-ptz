@@ -17,6 +17,12 @@ from .asyncio_dvrip import (
 _LOGGER = logging.getLogger(__name__)
 
 RECONNECT_INTERVAL = 20  # seconds; the camera keepalive is unreliable, so we re-login
+# Login answers that really mean "wrong username or password". Cameras refuse a
+# login for other reasons too (e.g. Ret 105 when two logins arrive at once), and
+# those must not ask the user for the password again.
+AUTH_FAILED_RETS = frozenset({106, 203})
+# Ask for the password only after this many rejected reconnects in a row
+AUTH_FAILED_LIMIT = 3
 # PTZ commands that start a continuous move (the app sends them with preset 65535)
 MOVE_CMDS = frozenset(
     {
@@ -68,8 +74,11 @@ class ICSeeDevice:
         self.dvrip_alarm: DVRIPCam | None = None
         self.dvrip_ptz: DVRIPCam | None = None  # PTZ on its own link, never waits
         self.connected = False
-        self.auth_failed = False
+        self._auth_failures = 0  # rejected reconnects in a row
         self._lock = asyncio.Lock()
+        # One login at a time: some firmware answers Ret 105 to the second of two
+        # logins that arrive together (reconnect loop and a command reset).
+        self._login_lock = asyncio.Lock()
         self._ptz_lock = asyncio.Lock()
         self._alarm_callbacks: list[Callable[[dict[str, Any]], None]] = []
         self._connection_callbacks: list[Callable[[], None]] = []
@@ -79,16 +88,24 @@ class ICSeeDevice:
             self.host, port=self.port, user=self.username, password=self.password
         )
 
+    @property
+    def auth_failed(self) -> bool:
+        """The camera rejected the stored login too often: ask for it again."""
+        return self._auth_failures >= AUTH_FAILED_LIMIT
+
     async def _login(self, cam: DVRIPCam) -> None:
-        try:
-            await cam.connect(timeout=10)
-        except SomethingIsWrongWithCamera as err:
-            raise CannotConnect(str(err)) from err
-        if not await cam.login(asyncio.get_running_loop()):
-            cam.close()
-            if cam.login_ret is None:
-                raise CannotConnect("No reply to login")
-            raise AuthFailed(f"Login rejected (Ret {cam.login_ret})")
+        async with self._login_lock:
+            try:
+                await cam.connect(timeout=10)
+            except SomethingIsWrongWithCamera as err:
+                raise CannotConnect(str(err)) from err
+            if not await cam.login(asyncio.get_running_loop()):
+                cam.close()
+                if cam.login_ret is None:
+                    raise CannotConnect("No reply to login")
+                if cam.login_ret in AUTH_FAILED_RETS:
+                    raise AuthFailed(f"Login rejected (Ret {cam.login_ret})")
+                raise CannotConnect(f"Login refused (Ret {cam.login_ret})")
 
     async def async_check(self) -> dict[str, Any]:
         """Log in once and return SystemInfo. Used by the config flow.
@@ -150,8 +167,11 @@ class ICSeeDevice:
         changed = connected != self.connected
         self.connected = connected
         if changed:
-            for cb in list(self._connection_callbacks):
-                cb()
+            self._notify_connection()
+
+    def _notify_connection(self) -> None:
+        for cb in list(self._connection_callbacks):
+            cb()
 
     async def async_connect(self) -> None:
         """Open both connections once. Raise CannotConnect or AuthFailed."""
@@ -186,7 +206,7 @@ class ICSeeDevice:
             old_alarm.close()
         if old_ptz:
             old_ptz.close()
-        self.auth_failed = False
+        self._auth_failures = 0
         if not self.connected:
             await self._safe(self.async_set_time())
         self._set_connected(True)
@@ -199,7 +219,9 @@ class ICSeeDevice:
         cam = self._new_cam()
         try:
             await self._login(cam)
-        except (SomethingIsWrongWithCamera, CommandFailed) as err:
+        except (SomethingIsWrongWithCamera, CommandFailed, AuthFailed) as err:
+            # a rejected login here is the reconnect loop's business, not a reason
+            # to fail the poll differently
             cam.close()
             raise CannotConnect(str(err)) from err
         async with self._lock:
@@ -214,10 +236,18 @@ class ICSeeDevice:
                 await asyncio.sleep(RECONNECT_INTERVAL)
                 try:
                     await self.async_connect()
-                except AuthFailed:
-                    _LOGGER.warning("%s: login rejected", self.host)
-                    self.auth_failed = True
+                except AuthFailed as err:
+                    self._auth_failures += 1
+                    _LOGGER.warning(
+                        "%s: %s (%d of %d)",
+                        self.host,
+                        err,
+                        self._auth_failures,
+                        AUTH_FAILED_LIMIT,
+                    )
                     self._set_connected(False)
+                    if self._auth_failures == AUTH_FAILED_LIMIT:
+                        self._notify_connection()  # already disconnected: tell again
                 except CannotConnect as err:
                     _LOGGER.debug("%s: cannot connect: %s", self.host, err)
                     self._set_connected(False)

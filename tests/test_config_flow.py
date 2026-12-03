@@ -242,3 +242,34 @@ async def test_setup_retries_when_camera_goes_away(
     mock_device.offline = True
     await hass.config_entries.async_setup(config_entry.entry_id)
     assert config_entry.state is config_entries.ConfigEntryState.SETUP_RETRY
+
+
+async def test_reauth_dropped_when_login_works_again(
+    hass: HomeAssistant, setup_integration, mock_device
+) -> None:
+    def reauth_flows() -> list:
+        return [
+            f
+            for f in hass.config_entries.flow.async_progress()
+            if f["context"]["source"] == "reauth"
+        ]
+
+    mock_device.auth_failed = True
+    mock_device.connected = False
+    for cb in list(mock_device._connection_callbacks):
+        cb()
+    await hass.async_block_till_done()
+    flows = reauth_flows()
+    assert len(flows) == 1
+    # the title needs both placeholders, or the frontend shows a format error
+    assert flows[0]["context"]["title_placeholders"] == {
+        "name": "Garten",
+        "host": setup_integration.data["host"],
+    }
+
+    mock_device.auth_failed = False
+    mock_device.connected = True
+    for cb in list(mock_device._connection_callbacks):
+        cb()
+    await hass.async_block_till_done()
+    assert not reauth_flows()

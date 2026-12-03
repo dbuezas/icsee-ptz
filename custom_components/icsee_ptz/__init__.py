@@ -11,7 +11,7 @@ from homeassistant.components.binary_sensor import (
     DOMAIN as BINARY_SENSOR_DOMAIN,
     BinarySensorDeviceClass,
 )
-from homeassistant.config_entries import SOURCE_INTEGRATION_DISCOVERY
+from homeassistant.config_entries import SOURCE_INTEGRATION_DISCOVERY, SOURCE_REAUTH
 from homeassistant.const import (
     CONF_HOST,
     CONF_PASSWORD,
@@ -171,6 +171,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ICSeeConfigEntry) -> boo
         if device.auth_failed:
             entry.async_start_reauth(hass)
         if device.connected:
+            # the stored login works after all: drop a pending "log in again"
+            for flow in entry.async_get_active_flows(hass, {SOURCE_REAUTH}):
+                hass.config_entries.flow.async_abort(flow["flow_id"])
             # reconnected, e.g. after the camera restarted: settings are applied now
             ir.async_delete_issue(hass, DOMAIN, f"reboot_required_{entry.entry_id}")
 

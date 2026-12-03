@@ -418,3 +418,82 @@ async def test_debug_log_hides_passwords(caplog) -> None:
         assert secret not in log
     assert '"PassWord": "***"' in log and '"PasswordV2": "***"' in log
     assert '"Name": "admin"' in log
+
+
+class _LoginCam:
+    """A DVRIPCam whose login answers with the given Ret."""
+
+    active = 0
+    most = 0
+
+    def __init__(self, ret) -> None:
+        self.login_ret = ret
+        self.socket_writer = None
+
+    async def connect(self, timeout=10) -> None:
+        pass
+
+    async def login(self, loop) -> bool:
+        _LoginCam.active += 1
+        _LoginCam.most = max(_LoginCam.most, _LoginCam.active)
+        await asyncio.sleep(0)
+        _LoginCam.active -= 1
+        return self.login_ret == 100
+
+    def close(self) -> None:
+        pass
+
+
+@pytest.mark.parametrize(
+    ("ret", "error"),
+    [
+        (106, "AuthFailed"),
+        (203, "AuthFailed"),
+        (105, "CannotConnect"),
+        (101, "CannotConnect"),
+    ],
+)
+async def test_only_wrong_password_is_auth_failed(ret, error) -> None:
+    """Ret 105 (two logins at once on 85X20T) is not a wrong password."""
+    from custom_components.icsee_ptz import device as device_mod
+
+    dev = ICSeeDevice("1.2.3.4", 34567, "admin", "")
+    with pytest.raises(getattr(device_mod, error)):
+        await dev._login(_LoginCam(ret))
+
+
+async def test_logins_do_not_overlap() -> None:
+    dev = ICSeeDevice("1.2.3.4", 34567, "admin", "")
+    _LoginCam.active = _LoginCam.most = 0
+    await asyncio.gather(*(dev._login(_LoginCam(100)) for _ in range(4)))
+    assert _LoginCam.most == 1
+
+
+async def test_reauth_only_after_repeated_rejections(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from custom_components.icsee_ptz import device as device_mod
+
+    dev = ICSeeDevice("1.2.3.4", 34567, "admin", "")
+    dev.connected = True
+    answers = (
+        [device_mod.AuthFailed("x")] * 2 + [None] + [device_mod.AuthFailed("x")] * 3
+    )
+    seen: list[bool] = []
+    dev.add_connection_callback(lambda: seen.append(dev.auth_failed))
+
+    async def connect() -> None:
+        if not answers:
+            raise asyncio.CancelledError
+        answer = answers.pop(0)
+        if answer:
+            raise answer
+        dev._auth_failures = 0
+        dev._set_connected(True)
+
+    monkeypatch.setattr(dev, "async_connect", connect)
+    monkeypatch.setattr(device_mod, "RECONNECT_INTERVAL", 0)
+    with pytest.raises(asyncio.CancelledError):
+        await dev.async_run()
+    # two rejections, a good login, then three in a row: only the last one counts
+    assert seen == [False, False, False, True]
