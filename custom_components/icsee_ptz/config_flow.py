@@ -16,6 +16,7 @@ from homeassistant.config_entries import (
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
+    OptionsFlowWithReload,
 )
 from homeassistant.const import (
     CONF_HOST,
@@ -329,8 +330,8 @@ class ICSeePTZConfigFlow(ConfigFlow, domain=DOMAIN):
         return OptionsFlowHandler()
 
 
-class OptionsFlowHandler(OptionsFlow):
-    """PTZ defaults and motion debounce."""
+class OptionsFlowHandler(OptionsFlowWithReload):
+    """PTZ defaults and motion debounce. HA reloads the entry when they change."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None

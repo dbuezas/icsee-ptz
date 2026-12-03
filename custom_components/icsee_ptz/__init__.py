@@ -178,7 +178,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ICSeeConfigEntry) -> boo
             ir.async_delete_issue(hass, DOMAIN, f"reboot_required_{entry.entry_id}")
 
     entry.async_on_unload(device.add_connection_callback(_check_connection))
-    entry.async_on_unload(entry.add_update_listener(_async_reload))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
@@ -188,8 +187,3 @@ async def async_unload_entry(hass: HomeAssistant, entry: ICSeeConfigEntry) -> bo
     if unloaded:
         entry.runtime_data.device.close()
     return unloaded
-
-
-async def _async_reload(hass: HomeAssistant, entry: ICSeeConfigEntry) -> None:
-    """Options changed."""
-    await hass.config_entries.async_reload(entry.entry_id)

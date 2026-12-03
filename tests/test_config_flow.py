@@ -192,6 +192,21 @@ async def test_options(hass: HomeAssistant, setup_integration) -> None:
     assert setup_integration.options["step"] == 5
 
 
+async def test_options_change_reloads_without_update_listener(
+    hass: HomeAssistant, setup_integration
+) -> None:
+    """HA reloads on changed options itself; an update listener is deprecated."""
+    assert not setup_integration.update_listeners
+    with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        result = await hass.config_entries.options.async_init(
+            setup_integration.entry_id
+        )
+        await hass.config_entries.options.async_configure(
+            result["flow_id"], {"channel": 0, "step": 7, "preset": 0}
+        )
+    reload.assert_called_once_with(setup_integration.entry_id)
+
+
 async def test_setup_skips_names_the_camera_never_answers(
     hass: HomeAssistant, mock_device, config_entry
 ) -> None:
