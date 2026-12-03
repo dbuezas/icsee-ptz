@@ -157,6 +157,7 @@ class DVRIPCam(object):
         self.timeout = 10
         self.busy = asyncio.Lock()
         self.login_ret = None
+        self.device_type: str | None = None  # from the login reply: IPC, NVR, ...
         self.encrypt_on = False
         self.not_encrypt: set[int] = set()
 
@@ -333,6 +334,9 @@ class DVRIPCam(object):
         except (KeyError, TypeError, ValueError):
             return False
         self.alive_time = data.get("AliveInterval") or 20
+        # the key really ends with a space on many firmwares
+        kind = data.get("DeviceType ") or data.get("DeviceType")
+        self.device_type = str(kind).strip() if kind else None
         # Only negotiate when the camera answers plain requests with an empty body,
         # like newer firmware does. The negotiation claims a video stream on this
         # connection, and then plaintext cameras refuse to talk (OPTalk Ret 103).

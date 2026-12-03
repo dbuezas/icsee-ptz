@@ -111,12 +111,14 @@ class ICSeeCamera(ICSeeEntity, Camera):
         if not rtsp.get("IsServer"):
             return None
         port = (rtsp.get("Server") or {}).get("Port") or 554
-        # XM RTSP path; channels start at 1 here. The camera does not decode
-        # %XX here, so the login goes in as is (#73)
+        # XM RTSP path. Cameras count lenses from 0 (a 3-lens camera has 0, 1 and
+        # 2; one-lens cameras ignore the number, #79). Recorders are left counting
+        # from 1. The camera does not decode %XX here, so the login goes in as is (#73)
+        first = 0 if device.device_type == "IPC" else 1
         return (
             f"rtsp://{device.host}:{port}/user={device.username}"
             f"&password={device.password}"
-            f"&channel={self.channel + 1}&stream={self._subtype}.sdp?real_stream"
+            f"&channel={self.channel + first}&stream={self._subtype}.sdp?real_stream"
         )
 
     async def async_camera_image(

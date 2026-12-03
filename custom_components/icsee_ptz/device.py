@@ -75,6 +75,7 @@ class ICSeeDevice:
         self.dvrip_ptz: DVRIPCam | None = None  # PTZ on its own link, never waits
         self.connected = False
         self._auth_failures = 0  # rejected reconnects in a row
+        self.device_type: str | None = None  # IPC, NVR, ... as the login says
         self._lock = asyncio.Lock()
         # One login at a time: some firmware answers Ret 105 to the second of two
         # logins that arrive together (reconnect loop and a command reset).
@@ -106,6 +107,8 @@ class ICSeeDevice:
                 if cam.login_ret in AUTH_FAILED_RETS:
                     raise AuthFailed(f"Login rejected (Ret {cam.login_ret})")
                 raise CannotConnect(f"Login refused (Ret {cam.login_ret})")
+            if cam.device_type:
+                self.device_type = cam.device_type
 
     async def async_check(self) -> dict[str, Any]:
         """Log in once and return SystemInfo. Used by the config flow.

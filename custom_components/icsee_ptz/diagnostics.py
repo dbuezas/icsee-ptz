@@ -55,6 +55,7 @@ async def async_get_config_entry_diagnostics(
         {
             "entry": {"data": dict(entry.data), "options": dict(entry.options)},
             "connected": entry.runtime_data.device.is_connected,
+            "device_type": entry.runtime_data.device.device_type,
             "system_info": coordinator.system_info,
             "abilities": coordinator.abilities,
             "supported_configs": sorted(coordinator.supported or ()),

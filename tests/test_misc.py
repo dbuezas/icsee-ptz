@@ -425,6 +425,7 @@ class _LoginCam:
 
     active = 0
     most = 0
+    device_type = "IPC"
 
     def __init__(self, ret) -> None:
         self.login_ret = ret

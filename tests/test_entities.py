@@ -284,6 +284,11 @@ async def test_camera_needs_rtsp(
     assert await async_get_stream_source(hass, "camera.garten_sub_stream") == (
         "rtsp://192.0.2.10:554/user=admin&password=pa$s@1&channel=1&stream=1.sdp?real_stream"
     )
+    # Cameras (IPC) count lenses from 0: a 3-lens camera has channel 0, 1, 2 (#79)
+    setup_integration.runtime_data.device.device_type = "IPC"
+    assert await async_get_stream_source(hass, "camera.garten_sub_stream") == (
+        "rtsp://192.0.2.10:554/user=admin&password=pa$s@1&channel=0&stream=1.sdp?real_stream"
+    )
 
 
 async def test_speaker_volume(
