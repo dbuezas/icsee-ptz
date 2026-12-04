@@ -1,7 +1,11 @@
-"""Camera entities, played by Home Assistant's built-in go2rtc.
+"""Camera entities, played by Home Assistant's go2rtc.
 
 The built-in go2rtc has no DVRIP module, so the video comes from the camera's
 RTSP server. A repair issue asks to turn it on when it is off.
+
+Multi-lens cameras send every RTSP viewer the first lens as soon as two are
+open (#79), so their lenses use DVRIP when the go2rtc Home Assistant uses can
+play it (a full go2rtc set with `go2rtc: url:`). Otherwise a repair issue says how.
 """
 
 from __future__ import annotations
@@ -10,6 +14,7 @@ from typing import Any
 from urllib.parse import quote
 
 from homeassistant.components.camera import Camera, CameraEntityFeature
+from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -27,6 +32,28 @@ def _rtsp(coordinator: ICSeeCoordinator) -> dict[str, Any] | None:
     return coordinator.channel_value("NetWork.RTSP", 0)
 
 
+def _multi_lens(coordinator: ICSeeCoordinator) -> bool:
+    # Recorders (not IPC) serve each channel over RTSP on its own (#70)
+    return (
+        coordinator.device.device_type == "IPC"
+        and coordinator.config_entry.data.get(CONF_CHANNEL_COUNT, 1) > 1
+    )
+
+
+def _plays_dvrip(hass: HomeAssistant) -> bool:
+    # Asks the same players (go2rtc) that Home Assistant then picks for the camera
+    return any(
+        provider.async_is_supported("dvrip://")
+        for provider in hass.data.get(DATA_WEBRTC_PROVIDERS, ())
+    )
+
+
+def _uses_dvrip(hass: HomeAssistant, coordinator: ICSeeCoordinator) -> bool:
+    if _rtsp(coordinator) is None:
+        return True  # no RTSP server at all
+    return _multi_lens(coordinator) and _plays_dvrip(hass)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ICSeeConfigEntry,
@@ -39,27 +66,39 @@ async def async_setup_entry(
         for stream, subtype in STREAMS
     )
 
-    issue_id = f"rtsp_disabled_{entry.entry_id}"
+    issues = ("rtsp_disabled", "multi_lens_needs_go2rtc")
 
     @callback
-    def _check_rtsp() -> None:
+    def _check_issues() -> None:
         rtsp = _rtsp(coordinator)
-        if rtsp is not None and not rtsp.get("IsServer"):
-            ir.async_create_issue(
-                hass,
-                DOMAIN,
-                issue_id,
-                is_fixable=False,
-                severity=ir.IssueSeverity.WARNING,
-                translation_key="rtsp_disabled",
-                translation_placeholders={"name": entry.title},
-            )
-        else:
-            ir.async_delete_issue(hass, DOMAIN, issue_id)
+        dvrip = _uses_dvrip(hass, coordinator)
+        wanted = {
+            "rtsp_disabled": not dvrip and not rtsp.get("IsServer"),
+            "multi_lens_needs_go2rtc": _multi_lens(coordinator) and not dvrip,
+        }
+        for key, on in wanted.items():
+            issue_id = f"{key}_{entry.entry_id}"
+            if on:
+                ir.async_create_issue(
+                    hass,
+                    DOMAIN,
+                    issue_id,
+                    is_fixable=False,
+                    severity=ir.IssueSeverity.WARNING,
+                    translation_key=key,
+                    translation_placeholders={"name": entry.title},
+                )
+            else:
+                ir.async_delete_issue(hass, DOMAIN, issue_id)
 
-    _check_rtsp()
-    entry.async_on_unload(coordinator.async_add_listener(_check_rtsp))
-    entry.async_on_unload(lambda: ir.async_delete_issue(hass, DOMAIN, issue_id))
+    @callback
+    def _delete_issues() -> None:
+        for key in issues:
+            ir.async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
+
+    _check_issues()
+    entry.async_on_unload(coordinator.async_add_listener(_check_issues))
+    entry.async_on_unload(_delete_issues)
 
 
 class ICSeeCamera(ICSeeEntity, Camera):
@@ -72,16 +111,21 @@ class ICSeeCamera(ICSeeEntity, Camera):
         Camera.__init__(self)
         self._attr_translation_key = f"{stream}_stream"
         self._subtype = subtype
-        self._rtsp_on = self._rtsp_enabled()
+        self._source_kind: tuple[bool, bool] | None = None
 
-    def _rtsp_enabled(self) -> bool | None:
-        rtsp = _rtsp(self.coordinator)
-        return None if rtsp is None else bool(rtsp.get("IsServer"))
+    def _kind(self) -> tuple[bool, bool]:
+        """What the stream source depends on: (DVRIP, RTSP server on)."""
+        rtsp = _rtsp(self.coordinator) or {}
+        return _uses_dvrip(self.hass, self.coordinator), bool(rtsp.get("IsServer"))
+
+    async def async_added_to_hass(self) -> None:
+        self._source_kind = self._kind()
+        await super().async_added_to_hass()
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        if (rtsp_on := self._rtsp_enabled()) != self._rtsp_on:
-            self._rtsp_on = rtsp_on
+        if (kind := self._kind()) != self._source_kind:
+            self._source_kind = kind
             # Home Assistant picks the player (go2rtc) only when the camera is
             # added; ask it again now that the stream source changed
             self.hass.async_create_task(self.async_refresh_providers())
@@ -89,8 +133,8 @@ class ICSeeCamera(ICSeeEntity, Camera):
 
     @property
     def available(self) -> bool:
-        rtsp = _rtsp(self.coordinator)
-        return self.device.is_connected and (rtsp is None or bool(rtsp.get("IsServer")))
+        dvrip, rtsp_on = self._kind()
+        return self.device.is_connected and (dvrip or rtsp_on)
 
     @property
     def use_stream_for_stills(self) -> bool:
@@ -109,15 +153,15 @@ class ICSeeCamera(ICSeeEntity, Camera):
     async def stream_source(self) -> str | None:
         device = self.device
         rtsp = _rtsp(self.coordinator)
-        if rtsp is None:
-            # Camera without an RTSP config: only an external go2rtc can play this
+        if _uses_dvrip(self.hass, self.coordinator):
+            # Only a full go2rtc can play this (the built-in one has no DVRIP)
             user = quote(device.username, safe="")
             password = quote(device.password, safe="")
             return (
                 f"dvrip://{user}:{password}@{device.host}:{device.port}"
                 f"?channel={self.channel}&subtype={self._stream}"
             )
-        if not rtsp.get("IsServer"):
+        if not rtsp or not rtsp.get("IsServer"):
             return None
         port = (rtsp.get("Server") or {}).get("Port") or 554
         # XM RTSP path. Cameras count lenses from 0 (a 3-lens camera has 0, 1 and

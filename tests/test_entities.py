@@ -683,3 +683,55 @@ async def test_video_name(hass: HomeAssistant, setup_integration, mock_device) -
             {"entity_id": entity_id, "value": "ä" * 22},
             blocking=True,
         )
+
+
+async def test_multi_lens_camera_uses_dvrip_when_go2rtc_can(
+    hass: HomeAssistant, setup_integration, mock_device
+) -> None:
+    """Multi-lens cameras show the first lens on every RTSP viewer (#79)."""
+    from homeassistant.components.camera import async_get_stream_source
+    from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS
+    from homeassistant.helpers import issue_registry as ir
+
+    from custom_components.icsee_ptz.camera import ICSeeCamera
+
+    entry = setup_integration
+    coordinator = entry.runtime_data.coordinator
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.garten_rtsp_server"}, blocking=True
+    )
+    entry.runtime_data.device.device_type = "IPC"
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, "channel_count": 3}
+    )
+    coordinator.async_update_listeners()
+    await hass.async_block_till_done()
+    issue = ("icsee_ptz", f"multi_lens_needs_go2rtc_{entry.entry_id}")
+
+    # Built-in go2rtc (no DVRIP): RTSP, and a repair issue says how to fix it
+    assert ir.async_get(hass).async_get_issue(*issue)
+    assert (
+        await async_get_stream_source(hass, "camera.garten_main_stream")
+    ).startswith("rtsp://")
+
+    # A full go2rtc that plays DVRIP: every lens over DVRIP, the issue is gone
+    class FullGo2rtc:
+        def async_is_supported(self, stream_source: str) -> bool:
+            return stream_source.partition(":")[0] in ("rtsp", "dvrip")
+
+    hass.data.setdefault(DATA_WEBRTC_PROVIDERS, set()).add(FullGo2rtc())
+    coordinator.async_update_listeners()
+    await hass.async_block_till_done()
+    assert not ir.async_get(hass).async_get_issue(*issue)
+    assert await async_get_stream_source(hass, "camera.garten_sub_stream") == (
+        "dvrip://admin:secret@192.0.2.10:34567?channel=0&subtype=1"
+    )
+    lens = ICSeeCamera(coordinator, "sub", 1, 2)
+    lens.hass = hass
+    assert await lens.stream_source() == (
+        "dvrip://admin:secret@192.0.2.10:34567?channel=2&subtype=0"
+    )
+    # The RTSP server is not needed for DVRIP
+    assert not ir.async_get(hass).async_get_issue(
+        "icsee_ptz", f"rtsp_disabled_{entry.entry_id}"
+    )
