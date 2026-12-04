@@ -735,3 +735,31 @@ async def test_multi_lens_camera_uses_dvrip_when_go2rtc_can(
     assert not ir.async_get(hass).async_get_issue(
         "icsee_ptz", f"rtsp_disabled_{entry.entry_id}"
     )
+
+
+async def test_camera_without_rtsp_needs_full_go2rtc(
+    hass: HomeAssistant, mock_device, config_entry
+) -> None:
+    from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS
+    from homeassistant.helpers import issue_registry as ir
+
+    config_entry.add_to_hass(hass)
+    mock_device.no_answer = {"NetWork.RTSP"}
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = config_entry.runtime_data.coordinator
+    issue = ("icsee_ptz", f"no_rtsp_needs_go2rtc_{config_entry.entry_id}")
+    # It reports an RTSP server and just missed the config: no warning
+    assert not ir.async_get(hass).async_get_issue(*issue)
+    # No RTSP server at all, and the built-in go2rtc can't play DVRIP
+    coordinator.abilities["SystemFunction"]["NetServerFunction"]["NetRTSP"] = False
+    coordinator.async_update_listeners()
+    assert ir.async_get(hass).async_get_issue(*issue)
+
+    class FullGo2rtc:
+        def async_is_supported(self, stream_source: str) -> bool:
+            return True
+
+    hass.data.setdefault(DATA_WEBRTC_PROVIDERS, set()).add(FullGo2rtc())
+    coordinator.async_update_listeners()
+    assert not ir.async_get(hass).async_get_issue(*issue)

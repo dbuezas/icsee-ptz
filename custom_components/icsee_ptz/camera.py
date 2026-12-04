@@ -6,6 +6,8 @@ RTSP server. A repair issue asks to turn it on when it is off.
 Multi-lens cameras send every RTSP viewer the first lens as soon as two are
 open (#79), so their lenses use DVRIP when the go2rtc Home Assistant uses can
 play it (a full go2rtc set with `go2rtc: url:`). Otherwise a repair issue says how.
+Cameras without an RTSP server always use DVRIP, with a repair issue when the
+go2rtc can't play it.
 """
 
 from __future__ import annotations
@@ -66,17 +68,24 @@ async def async_setup_entry(
         for stream, subtype in STREAMS
     )
 
-    issues = ("rtsp_disabled", "multi_lens_needs_go2rtc")
+    @callback
+    def _wanted_issues() -> dict[str, bool]:
+        rtsp = _rtsp(coordinator)
+        dvrip = _uses_dvrip(hass, coordinator)
+        # A camera busy at boot may miss the RTSP config: only cameras that also
+        # report no RTSP ability have no RTSP server
+        no_rtsp = rtsp is None and not coordinator.ability(
+            "SystemFunction.NetServerFunction.NetRTSP"
+        )
+        return {
+            "rtsp_disabled": not dvrip and not rtsp.get("IsServer"),
+            "multi_lens_needs_go2rtc": _multi_lens(coordinator) and not dvrip,
+            "no_rtsp_needs_go2rtc": no_rtsp and not _plays_dvrip(hass),
+        }
 
     @callback
     def _check_issues() -> None:
-        rtsp = _rtsp(coordinator)
-        dvrip = _uses_dvrip(hass, coordinator)
-        wanted = {
-            "rtsp_disabled": not dvrip and not rtsp.get("IsServer"),
-            "multi_lens_needs_go2rtc": _multi_lens(coordinator) and not dvrip,
-        }
-        for key, on in wanted.items():
+        for key, on in _wanted_issues().items():
             issue_id = f"{key}_{entry.entry_id}"
             if on:
                 ir.async_create_issue(
@@ -93,7 +102,7 @@ async def async_setup_entry(
 
     @callback
     def _delete_issues() -> None:
-        for key in issues:
+        for key in _wanted_issues():
             ir.async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
 
     _check_issues()

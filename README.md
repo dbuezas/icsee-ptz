@@ -169,7 +169,7 @@ it, a repair message explains how to set it up.
 Some cameras have no RTSP server at all (no **RTSP server** switch). Their streams use DVRIP,
 which needs a full go2rtc: the go2rtc add-on, or [WebRTC Camera](https://github.com/AlexxIT/WebRTC)
 from HACS. Point Home Assistant to it with `go2rtc: url: http://<go2rtc host>:1984` in
-`configuration.yaml`. Some recent firmware only answers encrypted DVRIP, which go2rtc can't play
+`configuration.yaml`. Without it, a repair message explains this. Some recent firmware only answers encrypted DVRIP, which go2rtc can't play
 yet ([#77](https://github.com/dbuezas/icsee-ptz/issues/77)).
 
 If you prefer your own go2rtc, these streams work there as well:
