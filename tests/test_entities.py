@@ -844,3 +844,71 @@ async def test_dvrip_recordings_use_go2rtc_rtsp(
         ("src", "dvrip://admin:secret@192.0.2.10:34567?channel=0&subtype=0"),
         ("src", f"ffmpeg:{name}#audio=aac"),
     ]
+
+
+async def test_other_lenses_borrow_the_first_lens_sound(
+    hass: HomeAssistant, setup_integration, mock_device
+) -> None:
+    """One microphone, heard on the first lens only (#79)."""
+    from types import SimpleNamespace
+
+    from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS
+
+    from custom_components.icsee_ptz.camera import ICSeeCamera
+
+    class FullGo2rtc:
+        def async_is_supported(self, stream_source: str) -> bool:
+            return True
+
+    calls = []
+
+    class Response:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        def raise_for_status(self):
+            pass
+
+    class Session:
+        def put(self, url, params, timeout):
+            calls.append(params)
+            return Response()
+
+    entry = setup_integration
+    coordinator = entry.runtime_data.coordinator
+    entry.runtime_data.device.device_type = "IPC"
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, "channel_count": 3}
+    )
+    hass.data.setdefault(DATA_WEBRTC_PROVIDERS, set()).add(FullGo2rtc())
+    first = ICSeeCamera(coordinator, "main", 0, 0)
+    lens = ICSeeCamera(coordinator, "main", 0, 2)
+    first.hass = lens.hass = hass
+    lens.entity_id = "camera.lens_2"
+
+    # Without a go2rtc address to add streams to: the lens alone
+    assert await lens.stream_source() == (
+        "dvrip://admin:secret@192.0.2.10:34567?channel=2&subtype=0"
+    )
+    hass.data["go2rtc"] = SimpleNamespace(
+        url="http://localhost:1984", session=Session()
+    )
+    # The first lens has the microphone: it plays alone
+    assert await first.stream_source() == (
+        "dvrip://admin:secret@192.0.2.10:34567?channel=0&subtype=0"
+    )
+    assert not calls
+    # The other lenses add its sub stream, which go2rtc uses for the sound only
+    # when the lens has none
+    name = f"icsee_ptz_{lens.unique_id}_sound"
+    assert await lens.stream_source() == f"rtsp://localhost:8554/{name}"
+    assert calls == [
+        [
+            ("name", name),
+            ("src", "dvrip://admin:secret@192.0.2.10:34567?channel=2&subtype=0"),
+            ("src", "dvrip://admin:secret@192.0.2.10:34567?channel=0&subtype=1"),
+        ]
+    ]

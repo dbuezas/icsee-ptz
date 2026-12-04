@@ -13,6 +13,11 @@ go2rtc can't play it.
 Recordings (camera.record) and HLS use Home Assistant's own ffmpeg, which has no
 DVRIP. For them the camera asks go2rtc for its copy of the stream over RTSP, with
 AAC sound: recordings drop the cameras' G.711 sound (#79).
+
+Some multi-lens cameras have one microphone, heard on the first lens only (#79).
+The other lenses play a go2rtc stream that adds the first lens's sound. go2rtc
+takes each track from the first source that has it, so a lens with its own sound
+keeps it.
 """
 
 from __future__ import annotations
@@ -190,16 +195,29 @@ class ICSeeCamera(ICSeeEntity, Camera):
             return 0
         return self._subtype
 
+    def _dvrip(self, channel: int, subtype: int) -> str:
+        device = self.device
+        user = quote(device.username, safe="")
+        password = quote(device.password, safe="")
+        return (
+            f"dvrip://{user}:{password}@{device.host}:{device.port}"
+            f"?channel={channel}&subtype={subtype}"
+        )
+
     async def stream_source(self) -> str | None:
         device = self.device
         rtsp = _rtsp(self.coordinator)
         if _uses_dvrip(self.hass, self.coordinator):
             # Only a full go2rtc can play this (the built-in one has no DVRIP)
-            user = quote(device.username, safe="")
-            password = quote(device.password, safe="")
+            dvrip = self._dvrip(self.channel, self._stream)
+            if self.channel == 0 or not _multi_lens(self.coordinator):
+                return dvrip
+            # The first lens's sub stream brings the sound, if this lens has none
             return (
-                f"dvrip://{user}:{password}@{device.host}:{device.port}"
-                f"?channel={self.channel}&subtype={self._stream}"
+                await self._go2rtc_rtsp(
+                    f"{DOMAIN}_{self.unique_id}_sound", [dvrip, self._dvrip(0, 1)]
+                )
+                or dvrip
             )
         if not rtsp or not rtsp.get("IsServer"):
             return None
@@ -237,18 +255,22 @@ class ICSeeCamera(ICSeeEntity, Camera):
 
     async def _go2rtc_rtsp_source(self) -> str | None:
         """This DVRIP stream as RTSP from go2rtc, with the sound turned into AAC."""
-        if not (server := _go2rtc_server(self.hass)) or not (
-            dvrip := await self.stream_source()
-        ):
+        if not (source := await self.stream_source()):
             return None
-        url, session = server
         name = f"{DOMAIN}_{self.unique_id}_aac"
         # The second source makes the AAC sound from the first one when asked for
-        sources = [("src", dvrip), ("src", f"ffmpeg:{name}#audio=aac")]
+        rtsp = await self._go2rtc_rtsp(name, [source, f"ffmpeg:{name}#audio=aac"])
+        return rtsp and f"{rtsp}?video&audio=aac"
+
+    async def _go2rtc_rtsp(self, name: str, sources: list[str]) -> str | None:
+        """Add a stream to the full go2rtc; return its RTSP address."""
+        if not (server := _go2rtc_server(self.hass)):
+            return None
+        url, session = server
         try:
             async with session.put(
                 f"{url.rstrip('/')}/api/streams",
-                params=[("name", name), *sources],
+                params=[("name", name), *(("src", src) for src in sources)],
                 timeout=aiohttp.ClientTimeout(total=10),
             ) as resp:
                 resp.raise_for_status()
@@ -257,8 +279,7 @@ class ICSeeCamera(ICSeeEntity, Camera):
                 "%s: go2rtc did not add the stream: %s", self.entity_id, err
             )
             return None
-        host = urlparse(url).hostname
-        return f"rtsp://{host}:{GO2RTC_RTSP_PORT}/{name}?video&audio=aac"
+        return f"rtsp://{urlparse(url).hostname}:{GO2RTC_RTSP_PORT}/{name}"
 
     async def async_camera_image(
         self, width: int | None = None, height: int | None = None

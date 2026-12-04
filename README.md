@@ -168,7 +168,8 @@ server (port 8554) and get AAC sound; Home Assistant's recorder drops the camera
 Cameras with several lenses send the first lens to every RTSP viewer as soon as two are open
 ([#79](https://github.com/dbuezas/icsee-ptz/issues/79)). When Home Assistant uses a full go2rtc
 (see below), their lenses play over DVRIP instead and each one shows its own picture. Without
-it, a repair message explains how to set it up.
+it, a repair message explains how to set it up. If only the first lens has sound (one
+microphone), the other lenses get its sound; a lens with its own sound keeps it.
 
 Some cameras have no RTSP server at all (no **RTSP server** switch). Their streams use DVRIP,
 which needs a full go2rtc: the go2rtc add-on, or [WebRTC Camera](https://github.com/AlexxIT/WebRTC)
