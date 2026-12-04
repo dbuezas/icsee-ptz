@@ -752,15 +752,15 @@
   "issues": {
     "rtsp_disabled": {
       "title": "{name}: turn on the RTSP server for video",
-      "description": "Home Assistant plays the camera video over RTSP, but the RTSP server of {name} is off. Turn on its **RTSP server** switch to see the video.\n\nOr, to keep RTSP off: install a full go2rtc (for example the go2rtc add-on), add this to `configuration.yaml` and restart Home Assistant. The video then uses DVRIP.\n\n```yaml\ngo2rtc:\n  url: http://<go2rtc host>:1984\n```"
+      "description": "Home Assistant plays the camera video over RTSP, but the RTSP server of {name} is off. Turn on its **RTSP server** switch to see the video.\n\nOr, to keep RTSP off: install a full go2rtc (for example the go2rtc add-on), add this to `configuration.yaml` (with the address of your go2rtc) and restart Home Assistant. The video then uses DVRIP.\n\n```yaml\ngo2rtc:\n  url: http://192.168.1.10:1984\n```"
     },
     "multi_lens_needs_go2rtc": {
       "title": "{name}: a full go2rtc shows every lens",
-      "description": "{name} has several lenses. Over RTSP it sends the first lens to every viewer as soon as two are open, so each lens needs DVRIP. The go2rtc built into Home Assistant can't play DVRIP. Install a full go2rtc (for example the go2rtc add-on), add this to `configuration.yaml` and restart Home Assistant:\n\n```yaml\ngo2rtc:\n  url: http://<go2rtc host>:1984\n```"
+      "description": "{name} has several lenses. Over RTSP it sends the first lens to every viewer as soon as two are open, so each lens needs DVRIP. The go2rtc built into Home Assistant can't play DVRIP. Install a full go2rtc (for example the go2rtc add-on), add this to `configuration.yaml` (with the address of your go2rtc) and restart Home Assistant:\n\n```yaml\ngo2rtc:\n  url: http://192.168.1.10:1984\n```"
     },
     "no_rtsp_needs_go2rtc": {
       "title": "{name}: a full go2rtc plays the video",
-      "description": "{name} has no RTSP server, so its video uses DVRIP. The go2rtc built into Home Assistant can't play DVRIP. Install a full go2rtc (for example the go2rtc add-on), add this to `configuration.yaml` and restart Home Assistant:\n\n```yaml\ngo2rtc:\n  url: http://<go2rtc host>:1984\n```"
+      "description": "{name} has no RTSP server, so its video uses DVRIP. The go2rtc built into Home Assistant can't play DVRIP. Install a full go2rtc (for example the go2rtc add-on), add this to `configuration.yaml` (with the address of your go2rtc) and restart Home Assistant:\n\n```yaml\ngo2rtc:\n  url: http://192.168.1.10:1984\n```"
     },
     "reboot_required": {
       "title": "{name} needs a restart",

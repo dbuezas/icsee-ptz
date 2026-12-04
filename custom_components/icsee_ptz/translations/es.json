@@ -747,15 +747,15 @@
   "issues": {
     "rtsp_disabled": {
       "title": "{name}: activa el servidor RTSP para el vídeo",
-      "description": "Home Assistant reproduce el vídeo de la cámara por RTSP, pero el servidor RTSP de {name} está apagado. Activa su interruptor **Servidor RTSP** para ver el vídeo.\n\nO, para dejar el RTSP apagado: instala un go2rtc completo (por ejemplo el complemento go2rtc), agrega esto a `configuration.yaml` y reinicia Home Assistant. El vídeo usará DVRIP.\n\n```yaml\ngo2rtc:\n  url: http://<host de go2rtc>:1984\n```"
+      "description": "Home Assistant reproduce el vídeo de la cámara por RTSP, pero el servidor RTSP de {name} está apagado. Activa su interruptor **Servidor RTSP** para ver el vídeo.\n\nO, para dejar el RTSP apagado: instala un go2rtc completo (por ejemplo el complemento go2rtc), agrega esto a `configuration.yaml` (con la dirección de tu go2rtc) y reinicia Home Assistant. El vídeo usará DVRIP.\n\n```yaml\ngo2rtc:\n  url: http://192.168.1.10:1984\n```"
     },
     "multi_lens_needs_go2rtc": {
       "title": "{name}: un go2rtc completo muestra cada lente",
-      "description": "{name} tiene varias lentes. Por RTSP envía la primera lente a todos los que miran en cuanto hay dos abiertas, así que cada lente necesita DVRIP. El go2rtc incluido en Home Assistant no puede reproducir DVRIP. Instala un go2rtc completo (por ejemplo el complemento go2rtc), agrega esto a `configuration.yaml` y reinicia Home Assistant:\n\n```yaml\ngo2rtc:\n  url: http://<host de go2rtc>:1984\n```"
+      "description": "{name} tiene varias lentes. Por RTSP envía la primera lente a todos los que miran en cuanto hay dos abiertas, así que cada lente necesita DVRIP. El go2rtc incluido en Home Assistant no puede reproducir DVRIP. Instala un go2rtc completo (por ejemplo el complemento go2rtc), agrega esto a `configuration.yaml` (con la dirección de tu go2rtc) y reinicia Home Assistant:\n\n```yaml\ngo2rtc:\n  url: http://192.168.1.10:1984\n```"
     },
     "no_rtsp_needs_go2rtc": {
       "title": "{name}: un go2rtc completo reproduce el vídeo",
-      "description": "{name} no tiene servidor RTSP, así que su vídeo usa DVRIP. El go2rtc incluido en Home Assistant no puede reproducir DVRIP. Instala un go2rtc completo (por ejemplo el complemento go2rtc), agrega esto a `configuration.yaml` y reinicia Home Assistant:\n\n```yaml\ngo2rtc:\n  url: http://<host de go2rtc>:1984\n```"
+      "description": "{name} no tiene servidor RTSP, así que su vídeo usa DVRIP. El go2rtc incluido en Home Assistant no puede reproducir DVRIP. Instala un go2rtc completo (por ejemplo el complemento go2rtc), agrega esto a `configuration.yaml` (con la dirección de tu go2rtc) y reinicia Home Assistant:\n\n```yaml\ngo2rtc:\n  url: http://192.168.1.10:1984\n```"
     },
     "reboot_required": {
       "title": "{name} necesita reiniciarse",
