@@ -788,3 +788,59 @@ async def test_rtsp_off_plays_dvrip_with_full_go2rtc(
     assert await async_get_stream_source(hass, "camera.garten_main_stream") == (
         "dvrip://admin:secret@192.0.2.10:34567?channel=0&subtype=0"
     )
+
+
+async def test_dvrip_recordings_use_go2rtc_rtsp(
+    hass: HomeAssistant, setup_integration, mock_device
+) -> None:
+    """Recordings can't open DVRIP: they read go2rtc's RTSP copy with AAC sound."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS
+    from homeassistant.helpers import entity_component
+
+    class FullGo2rtc:
+        def async_is_supported(self, stream_source: str) -> bool:
+            return True
+
+    calls = []
+
+    class Response:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        def raise_for_status(self):
+            pass
+
+    class Session:
+        def put(self, url, params, timeout):
+            calls.append((url, params))
+            return Response()
+
+    hass.data.setdefault(DATA_WEBRTC_PROVIDERS, set()).add(FullGo2rtc())
+    hass.data["go2rtc"] = SimpleNamespace(
+        url="http://localhost:1984/", session=Session()
+    )
+    camera = hass.data[entity_component.DATA_INSTANCES]["camera"].get_entity(
+        "camera.garten_main_stream"
+    )
+    with patch(
+        "custom_components.icsee_ptz.camera.create_stream",
+        side_effect=lambda hass, source, **kw: SimpleNamespace(
+            source=source, set_update_callback=lambda cb: None
+        ),
+    ):
+        stream = await camera.async_create_stream()
+    name = f"icsee_ptz_{camera.unique_id}_aac"
+    assert stream.source == f"rtsp://localhost:8554/{name}?video&audio=aac"
+    url, params = calls[0]
+    assert url == "http://localhost:1984/api/streams"
+    assert params == [
+        ("name", name),
+        ("src", "dvrip://admin:secret@192.0.2.10:34567?channel=0&subtype=0"),
+        ("src", f"ffmpeg:{name}#audio=aac"),
+    ]

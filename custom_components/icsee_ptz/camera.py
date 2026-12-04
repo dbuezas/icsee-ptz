@@ -9,15 +9,25 @@ open (#79), so their lenses use DVRIP when the go2rtc Home Assistant uses can
 play it (a full go2rtc set with `go2rtc: url:`). Otherwise a repair issue says how.
 Cameras without an RTSP server always use DVRIP, with a repair issue when the
 go2rtc can't play it.
+
+Recordings (camera.record) and HLS use Home Assistant's own ffmpeg, which has no
+DVRIP. For them the camera asks go2rtc for its copy of the stream over RTSP, with
+AAC sound: recordings drop the cameras' G.711 sound (#79).
 """
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
+
+import aiohttp
 
 from homeassistant.components.camera import Camera, CameraEntityFeature
+from homeassistant.components.camera.prefs import get_dynamic_camera_stream_settings
 from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS
+from homeassistant.components.stream import Stream, create_stream
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -26,7 +36,11 @@ from .const import CONF_CHANNEL_COUNT, DOMAIN
 from .coordinator import ICSeeConfigEntry, ICSeeCoordinator
 from .entity import ICSeeEntity
 
+_LOGGER = logging.getLogger(__name__)
+
 PARALLEL_UPDATES = 0
+
+GO2RTC_RTSP_PORT = 8554  # go2rtc's default RTSP server port
 
 STREAMS = (("main", 0), ("sub", 1))  # (translation/unique key, stream number)
 
@@ -49,6 +63,16 @@ def _plays_dvrip(hass: HomeAssistant) -> bool:
         provider.async_is_supported("dvrip://")
         for provider in hass.data.get(DATA_WEBRTC_PROVIDERS, ())
     )
+
+
+def _go2rtc_server(hass: HomeAssistant) -> tuple[str, aiohttp.ClientSession] | None:
+    """URL and session of the go2rtc set with `go2rtc: url:` (go2rtc's own data)."""
+    config = hass.data.get("go2rtc")
+    url = getattr(config, "url", None)
+    session = getattr(config, "session", None)
+    if not url or not session or urlparse(url).scheme not in ("http", "https"):
+        return None
+    return url, session
 
 
 def _uses_dvrip(hass: HomeAssistant, coordinator: ICSeeCoordinator) -> bool:
@@ -139,6 +163,9 @@ class ICSeeCamera(ICSeeEntity, Camera):
     def _handle_coordinator_update(self) -> None:
         if (kind := self._kind()) != self._source_kind:
             self._source_kind = kind
+            if self.stream:  # recordings and HLS: start again from the new source
+                self.hass.async_create_task(self.stream.stop())
+                self.stream = None
             # Home Assistant picks the player (go2rtc) only when the camera is
             # added; ask it again now that the stream source changed
             self.hass.async_create_task(self.async_refresh_providers())
@@ -186,6 +213,52 @@ class ICSeeCamera(ICSeeEntity, Camera):
             f"&password={device.password}"
             f"&channel={self.channel + first}&stream={self._stream}.sdp?real_stream"
         )
+
+    async def async_create_stream(self) -> Stream | None:
+        if not self._kind()[0]:
+            return await super().async_create_stream()
+        if not self._create_stream_lock:
+            self._create_stream_lock = asyncio.Lock()
+        async with self._create_stream_lock:
+            if not self.stream:
+                if not (source := await self._go2rtc_rtsp_source()):
+                    return None
+                self.stream = create_stream(
+                    self.hass,
+                    source,
+                    options=self.stream_options,
+                    dynamic_stream_settings=await get_dynamic_camera_stream_settings(
+                        self.hass, self.entity_id
+                    ),
+                    stream_label=self.entity_id,
+                )
+                self.stream.set_update_callback(self.async_write_ha_state)
+            return self.stream
+
+    async def _go2rtc_rtsp_source(self) -> str | None:
+        """This DVRIP stream as RTSP from go2rtc, with the sound turned into AAC."""
+        if not (server := _go2rtc_server(self.hass)) or not (
+            dvrip := await self.stream_source()
+        ):
+            return None
+        url, session = server
+        name = f"{DOMAIN}_{self.unique_id}_aac"
+        # The second source makes the AAC sound from the first one when asked for
+        sources = [("src", dvrip), ("src", f"ffmpeg:{name}#audio=aac")]
+        try:
+            async with session.put(
+                f"{url.rstrip('/')}/api/streams",
+                params=[("name", name), *sources],
+                timeout=aiohttp.ClientTimeout(total=10),
+            ) as resp:
+                resp.raise_for_status()
+        except (aiohttp.ClientError, TimeoutError) as err:
+            _LOGGER.warning(
+                "%s: go2rtc did not add the stream: %s", self.entity_id, err
+            )
+            return None
+        host = urlparse(url).hostname
+        return f"rtsp://{host}:{GO2RTC_RTSP_PORT}/{name}?video&audio=aac"
 
     async def async_camera_image(
         self, width: int | None = None, height: int | None = None
