@@ -747,15 +747,15 @@
   "issues": {
     "rtsp_disabled": {
       "title": "{name}: RTSP-Server für Video einschalten",
-      "description": "Home Assistant spielt das Kameravideo über RTSP ab, aber der RTSP-Server von {name} ist aus. Schalte den Schalter **RTSP-Server** ein, um das Video zu sehen.\n\nOder, damit RTSP aus bleibt: Installiere ein vollständiges go2rtc (zum Beispiel das go2rtc-Add-on), füge dies (mit der Adresse deines go2rtc) in `configuration.yaml` ein und starte Home Assistant neu. Das Video nutzt dann DVRIP.\n\n```yaml\ngo2rtc:\n  url: http://192.168.1.10:1984\n```"
+      "description": "Home Assistant spielt das Kameravideo über RTSP ab, aber der RTSP-Server von {name} ist aus. Schalte den Schalter **RTSP-Server** ein, um das Video zu sehen.\n\nOder, damit RTSP aus bleibt: Installiere ein vollständiges go2rtc (zum Beispiel das go2rtc-Add-on), füge dies in `configuration.yaml` ein. `localhost` passt für das Add-on; für ein go2rtc auf einem anderen Rechner nimm dessen IP. Die Adresse im Browser sollte die go2rtc-Seite zeigen. und starte Home Assistant neu. Das Video nutzt dann DVRIP.\n\n```yaml\ngo2rtc:\n  url: http://localhost:1984\n```"
     },
     "multi_lens_needs_go2rtc": {
       "title": "{name}: ein vollständiges go2rtc zeigt jedes Objektiv",
-      "description": "{name} hat mehrere Objektive. Über RTSP schickt die Kamera jedem Zuschauer das erste Objektiv, sobald zwei geöffnet sind, deshalb braucht jedes Objektiv DVRIP. Das in Home Assistant eingebaute go2rtc kann kein DVRIP. Installiere ein vollständiges go2rtc (zum Beispiel das go2rtc-Add-on), füge dies (mit der Adresse deines go2rtc) in `configuration.yaml` ein und starte Home Assistant neu:\n\n```yaml\ngo2rtc:\n  url: http://192.168.1.10:1984\n```"
+      "description": "{name} hat mehrere Objektive. Über RTSP schickt die Kamera jedem Zuschauer das erste Objektiv, sobald zwei geöffnet sind, deshalb braucht jedes Objektiv DVRIP. Das in Home Assistant eingebaute go2rtc kann kein DVRIP. Installiere ein vollständiges go2rtc (zum Beispiel das go2rtc-Add-on), füge dies in `configuration.yaml` ein. `localhost` passt für das Add-on; für ein go2rtc auf einem anderen Rechner nimm dessen IP. Die Adresse im Browser sollte die go2rtc-Seite zeigen. und starte Home Assistant neu:\n\n```yaml\ngo2rtc:\n  url: http://localhost:1984\n```"
     },
     "no_rtsp_needs_go2rtc": {
       "title": "{name}: ein vollständiges go2rtc spielt das Video ab",
-      "description": "{name} hat keinen RTSP-Server, deshalb nutzt das Video DVRIP. Das in Home Assistant eingebaute go2rtc kann kein DVRIP. Installiere ein vollständiges go2rtc (zum Beispiel das go2rtc-Add-on), füge dies (mit der Adresse deines go2rtc) in `configuration.yaml` ein und starte Home Assistant neu:\n\n```yaml\ngo2rtc:\n  url: http://192.168.1.10:1984\n```"
+      "description": "{name} hat keinen RTSP-Server, deshalb nutzt das Video DVRIP. Das in Home Assistant eingebaute go2rtc kann kein DVRIP. Installiere ein vollständiges go2rtc (zum Beispiel das go2rtc-Add-on), füge dies in `configuration.yaml` ein. `localhost` passt für das Add-on; für ein go2rtc auf einem anderen Rechner nimm dessen IP. Die Adresse im Browser sollte die go2rtc-Seite zeigen. und starte Home Assistant neu:\n\n```yaml\ngo2rtc:\n  url: http://localhost:1984\n```"
     },
     "reboot_required": {
       "title": "{name} muss neu gestartet werden",
