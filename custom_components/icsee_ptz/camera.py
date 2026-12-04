@@ -1,7 +1,8 @@
 """Camera entities, played by Home Assistant's go2rtc.
 
 The built-in go2rtc has no DVRIP module, so the video comes from the camera's
-RTSP server. A repair issue asks to turn it on when it is off.
+RTSP server. When it is off, a full go2rtc plays DVRIP instead; without one,
+a repair issue offers both ways.
 
 Multi-lens cameras send every RTSP viewer the first lens as soon as two are
 open (#79), so their lenses use DVRIP when the go2rtc Home Assistant uses can
@@ -51,9 +52,12 @@ def _plays_dvrip(hass: HomeAssistant) -> bool:
 
 
 def _uses_dvrip(hass: HomeAssistant, coordinator: ICSeeCoordinator) -> bool:
-    if _rtsp(coordinator) is None:
+    rtsp = _rtsp(coordinator)
+    if rtsp is None:
         return True  # no RTSP server at all
-    return _multi_lens(coordinator) and _plays_dvrip(hass)
+    if not rtsp.get("IsServer") or _multi_lens(coordinator):
+        return _plays_dvrip(hass)  # RTSP is off or shows the wrong lens
+    return False
 
 
 async def async_setup_entry(

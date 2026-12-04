@@ -763,3 +763,28 @@ async def test_camera_without_rtsp_needs_full_go2rtc(
     hass.data.setdefault(DATA_WEBRTC_PROVIDERS, set()).add(FullGo2rtc())
     coordinator.async_update_listeners()
     assert not ir.async_get(hass).async_get_issue(*issue)
+
+
+async def test_rtsp_off_plays_dvrip_with_full_go2rtc(
+    hass: HomeAssistant, setup_integration, mock_device
+) -> None:
+    from homeassistant.components.camera import async_get_stream_source
+    from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS
+    from homeassistant.helpers import issue_registry as ir
+
+    entry = setup_integration
+    issue = ("icsee_ptz", f"rtsp_disabled_{entry.entry_id}")
+    assert ir.async_get(hass).async_get_issue(*issue)  # RTSP off, built-in go2rtc
+
+    class FullGo2rtc:
+        def async_is_supported(self, stream_source: str) -> bool:
+            return True
+
+    hass.data.setdefault(DATA_WEBRTC_PROVIDERS, set()).add(FullGo2rtc())
+    entry.runtime_data.coordinator.async_update_listeners()
+    await hass.async_block_till_done()
+    assert not ir.async_get(hass).async_get_issue(*issue)
+    assert hass.states.get("camera.garten_main_stream").state != "unavailable"
+    assert await async_get_stream_source(hass, "camera.garten_main_stream") == (
+        "dvrip://admin:secret@192.0.2.10:34567?channel=0&subtype=0"
+    )

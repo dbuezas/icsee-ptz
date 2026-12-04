@@ -752,7 +752,7 @@
   "issues": {
     "rtsp_disabled": {
       "title": "{name}: włącz serwer RTSP, aby wyświetlić wideo",
-      "description": "Home Assistant odtwarza wideo z kamery przez RTSP, ale serwer RTSP urządzenia {name} jest wyłączony. Włącz przełącznik **Serwer RTSP**, aby zobaczyć wideo."
+      "description": "Home Assistant odtwarza wideo z kamery przez RTSP, ale serwer RTSP urządzenia {name} jest wyłączony. Włącz przełącznik **Serwer RTSP**, aby zobaczyć wideo.\n\nAlbo, żeby RTSP został wyłączony: zainstaluj pełne go2rtc (na przykład dodatek go2rtc), dodaj to do `configuration.yaml` i uruchom ponownie Home Assistant. Wideo użyje wtedy DVRIP.\n\n```yaml\ngo2rtc:\n  url: http://<host go2rtc>:1984\n```"
     },
     "multi_lens_needs_go2rtc": {
       "title": "{name}: pełne go2rtc pokaże każdy obiektyw",

@@ -747,7 +747,7 @@
   "issues": {
     "rtsp_disabled": {
       "title": "{name}: RTSP-Server für Video einschalten",
-      "description": "Home Assistant spielt das Kameravideo über RTSP ab, aber der RTSP-Server von {name} ist aus. Schalte den Schalter **RTSP-Server** ein, um das Video zu sehen."
+      "description": "Home Assistant spielt das Kameravideo über RTSP ab, aber der RTSP-Server von {name} ist aus. Schalte den Schalter **RTSP-Server** ein, um das Video zu sehen.\n\nOder, damit RTSP aus bleibt: Installiere ein vollständiges go2rtc (zum Beispiel das go2rtc-Add-on), füge dies in `configuration.yaml` ein und starte Home Assistant neu. Das Video nutzt dann DVRIP.\n\n```yaml\ngo2rtc:\n  url: http://<go2rtc-Host>:1984\n```"
     },
     "multi_lens_needs_go2rtc": {
       "title": "{name}: ein vollständiges go2rtc zeigt jedes Objektiv",

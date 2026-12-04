@@ -159,7 +159,8 @@ plays them through its built-in go2rtc; you don't need to configure go2rtc.
 Snapshots come from the stream too.
 
 The video comes from the camera's RTSP server (Home Assistant's built-in go2rtc has no DVRIP
-support). If it is off, a repair message tells you to turn on the camera's **RTSP server** switch.
+support). If it is off, a repair message tells you to turn on the camera's **RTSP server** switch,
+or to use a full go2rtc (see below), which plays DVRIP and lets RTSP stay off.
 
 Cameras with several lenses send the first lens to every RTSP viewer as soon as two are open
 ([#79](https://github.com/dbuezas/icsee-ptz/issues/79)). When Home Assistant uses a full go2rtc

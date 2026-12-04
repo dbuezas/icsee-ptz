@@ -747,7 +747,7 @@
   "issues": {
     "rtsp_disabled": {
       "title": "{name}: activa el servidor RTSP para el vídeo",
-      "description": "Home Assistant reproduce el vídeo de la cámara por RTSP, pero el servidor RTSP de {name} está apagado. Activa su interruptor **Servidor RTSP** para ver el vídeo."
+      "description": "Home Assistant reproduce el vídeo de la cámara por RTSP, pero el servidor RTSP de {name} está apagado. Activa su interruptor **Servidor RTSP** para ver el vídeo.\n\nO, para dejar el RTSP apagado: instala un go2rtc completo (por ejemplo el complemento go2rtc), agrega esto a `configuration.yaml` y reinicia Home Assistant. El vídeo usará DVRIP.\n\n```yaml\ngo2rtc:\n  url: http://<host de go2rtc>:1984\n```"
     },
     "multi_lens_needs_go2rtc": {
       "title": "{name}: un go2rtc completo muestra cada lente",
