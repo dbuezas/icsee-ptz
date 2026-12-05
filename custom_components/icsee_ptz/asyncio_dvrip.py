@@ -157,6 +157,7 @@ class DVRIPCam(object):
         self.timeout = 10
         self.busy = asyncio.Lock()
         self.login_ret = None
+        self._worker = None
         self.device_type: str | None = None  # from the login reply: IPC, NVR, ...
         self.encrypt_on = False
         self.not_encrypt: set[int] = set()
@@ -187,12 +188,22 @@ class DVRIPCam(object):
         except OSError:
             raise SomethingIsWrongWithCamera("Cannot connect to camera")
 
+    @property
+    def is_open(self):
+        return (
+            self.socket_writer is not None
+            and not self.socket_writer.is_closing()
+            and self.socket_reader.exception() is None
+            and not self.socket_reader.at_eof()
+        )
+
     def close(self):
-        try:
+        if self._worker is not None and self._worker is not asyncio.current_task():
+            self._worker.cancel()
+        self._worker = None
+        if self.socket_writer is not None:
             self.socket_writer.close()
-        except:
-            pass
-        self.socket_writer = None
+            self.socket_writer = None
 
     def tcp_socket_send(self, bytes):
         try:
@@ -203,7 +214,7 @@ class DVRIPCam(object):
     async def tcp_socket_recv(self, bufsize):
         try:
             return await self.socket_reader.read(bufsize)
-        except:
+        except OSError:
             return None
 
     async def receive_with_timeout(self, length):
@@ -313,7 +324,7 @@ class DVRIPCam(object):
         chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
         return "".join([chars[sum(x) % 62] for x in zip(md5[::2], md5[1::2])])
 
-    async def login(self, loop):
+    async def login(self, loop, *, keepalive=True):
         if self.socket_writer is None:
             await self.connect()
         data = await self.send(
@@ -346,7 +357,8 @@ class DVRIPCam(object):
             except Exception:  # noqa: BLE001 - never break a working login over this
                 self.logger.debug("%s: encryption negotiation failed", self.ip)
                 self.encrypt_on = False
-        self.keep_alive(loop)
+        if keepalive:
+            self.keep_alive(loop)
         return True
 
     async def _plain_reply_is_empty(self):
@@ -589,35 +601,64 @@ class DVRIPCam(object):
         self.alarm_func = None
 
     async def alarmStart(self, loop):
-        loop.create_task(self.alarm_worker())
+        code = self.QCODES["AlarmSet"]
+        await self.send(
+            code,
+            {"Name": "", "SessionID": f"0x{self.session:08X}"},
+            wait_response=False,
+        )
+        try:
+            if await self._read_alarms(self.timeout, code + 1) is None:
+                raise SomethingIsWrongWithCamera("No reply to alarm subscription")
+        except (OSError, EOFError, TimeoutError) as err:
+            raise SomethingIsWrongWithCamera("Alarm subscription interrupted") from err
+        self._worker = loop.create_task(self.alarm_worker())
 
-        return await self.get_command("", self.QCODES["AlarmSet"])
+    async def _read_alarms(self, interval, reply_code=None):
+        """Dispatch events until the interval expires or the requested reply arrives."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + interval
+        while loop.time() < deadline:
+            try:
+                async with asyncio.timeout_at(deadline):
+                    header = await self.socket_reader.readexactly(20)
+            except TimeoutError:
+                break
+            _, _, session, sequence, msgid, size = struct.unpack("BB2xII2xHI", header)
+            # Once the header is consumed we must finish this frame or close the link.
+            async with asyncio.timeout(self.timeout):
+                body = await self.socket_reader.readexactly(size)
+            reply = self._parse_body(body)
+            if (
+                session == self.session
+                and msgid == self.QCODES["AlarmInfo"]
+                and self.alarm_func
+            ):
+                self.alarm_func(reply[reply["Name"]], sequence)
+            if msgid == reply_code:
+                return reply
+        return None
 
     async def alarm_worker(self):
-        while True:
-            await self.busy.acquire()
-            try:
-                (
-                    head,
-                    version,
-                    session,
-                    sequence_number,
-                    msgid,
-                    len_data,
-                ) = struct.unpack("BB2xII2xHI", await self.socket_recv(20))
-                await asyncio.sleep(0.1)  # Just for receive whole packet
-                reply = await self.socket_recv(len_data)
-                self.packet_count += 1
-                reply = json.loads(reply[:-2])
-                if msgid == self.QCODES["AlarmInfo"] and self.session == session:
-                    if self.alarm_func is not None:
-                        self.alarm_func(reply[reply["Name"]], sequence_number)
-            except:
-                self.close()
-                return
-
-            finally:
-                self.busy.release()
+        # The alarm socket has a single reader for events and keepalive replies.
+        heartbeat = self.QCODES["KeepAlive"]
+        try:
+            while self.socket_writer:
+                await self._read_alarms(self.alive_time)
+                await self.send(
+                    heartbeat,
+                    {"Name": "KeepAlive", "SessionID": f"0x{self.session:08X}"},
+                    wait_response=False,
+                )
+                reply = await self._read_alarms(self.timeout, heartbeat + 1)
+                if not reply or reply.get("Ret") not in self.OK_CODES:
+                    break
+        except (EOFError, OSError, TimeoutError):
+            pass
+        except Exception:
+            self.logger.exception("Error reading alarms from %s", self.ip)
+        finally:
+            self.close()
 
     async def set_remote_alarm(self, state):
         await self.set_command(
@@ -625,21 +666,23 @@ class DVRIPCam(object):
             {"Event": 0, "State": state},
         )
 
-    async def keep_alive_workner(self):
-        while self.socket_writer:
-
-            ret = await self.send(
-                self.QCODES["KeepAlive"],
-                {"Name": "KeepAlive", "SessionID": "0x%08X" % self.session},
-            )
-            if ret is None:
-                self.close()
-                break
-
-            await asyncio.sleep(self.alive_time)
+    async def keep_alive_worker(self):
+        try:
+            while self.socket_writer:
+                ret = await self.send(
+                    self.QCODES["KeepAlive"],
+                    {"Name": "KeepAlive", "SessionID": "0x%08X" % self.session},
+                )
+                if not ret or ret.get("Ret") not in self.OK_CODES:
+                    break
+                await asyncio.sleep(self.alive_time)
+        except (EOFError, OSError, TimeoutError):
+            pass
+        finally:
+            self.close()
 
     def keep_alive(self, loop):
-        loop.create_task(self.keep_alive_workner())
+        self._worker = loop.create_task(self.keep_alive_worker())
 
     async def keyDown(self, key):
         await self.set_command(

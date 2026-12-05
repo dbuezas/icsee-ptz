@@ -146,13 +146,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ICSeeConfigEntry) -> boo
     try:
         await device.async_connect()
     except AuthFailed as err:
+        device.close()
         raise ConfigEntryAuthFailed(
             translation_domain=DOMAIN, translation_key="invalid_auth"
         ) from err
     except CannotConnect as err:
+        device.close()
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN, translation_key="cannot_connect"
         ) from err
+    except BaseException:
+        device.close()
+        raise
 
     coordinator = ICSeeCoordinator(hass, entry, device)
     try:

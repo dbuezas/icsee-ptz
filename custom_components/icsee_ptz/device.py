@@ -16,7 +16,7 @@ from .asyncio_dvrip import (
 
 _LOGGER = logging.getLogger(__name__)
 
-RECONNECT_INTERVAL = 20  # seconds; the camera keepalive is unreliable, so we re-login
+RECONNECT_INTERVAL = 20  # seconds between checks for closed sessions
 # Login answers that really mean "wrong username or password". Cameras refuse a
 # login for other reasons too (e.g. Ret 105 when two logins arrive at once), and
 # those must not ask the user for the password again.
@@ -94,13 +94,13 @@ class ICSeeDevice:
         """The camera rejected the stored login too often: ask for it again."""
         return self._auth_failures >= AUTH_FAILED_LIMIT
 
-    async def _login(self, cam: DVRIPCam) -> None:
+    async def _login(self, cam: DVRIPCam, *, keepalive: bool = True) -> None:
         async with self._login_lock:
             try:
                 await cam.connect(timeout=10)
             except SomethingIsWrongWithCamera as err:
                 raise CannotConnect(str(err)) from err
-            if not await cam.login(asyncio.get_running_loop()):
+            if not await cam.login(asyncio.get_running_loop(), keepalive=keepalive):
                 cam.close()
                 if cam.login_ret is None:
                     raise CannotConnect("No reply to login")
@@ -176,39 +176,32 @@ class ICSeeDevice:
         for cb in list(self._connection_callbacks):
             cb()
 
-    async def async_connect(self) -> None:
-        """Open both connections once. Raise CannotConnect or AuthFailed."""
-        dvrip = self._new_cam()
-        dvrip_alarm = self._new_cam()
-        dvrip_ptz = self._new_cam()
+    async def _ensure_session(
+        self, cam: DVRIPCam | None, *, alarm: bool = False
+    ) -> DVRIPCam:
+        if cam is not None:
+            if cam.is_open:
+                return cam
+            cam.close()
+        cam = self._new_cam()
         try:
-            await self._login(dvrip)
-            await self._login(dvrip_alarm)
-            await self._login(dvrip_ptz)
-            dvrip_alarm.setAlarm(self._on_alarm)
-            await dvrip_alarm.alarmStart(asyncio.get_running_loop())
+            await self._login(cam, keepalive=not alarm)
+            if alarm:
+                cam.setAlarm(self._on_alarm)
+                await cam.alarmStart(asyncio.get_running_loop())
         except (SomethingIsWrongWithCamera, CommandFailed) as err:
-            dvrip.close()
-            dvrip_alarm.close()
-            dvrip_ptz.close()
+            cam.close()
             raise CannotConnect(str(err)) from err
         except BaseException:
-            dvrip.close()
-            dvrip_alarm.close()
-            dvrip_ptz.close()
+            cam.close()
             raise
-        # Open the new connections before dropping the old ones, so no alarm is lost
+        return cam
+
+    async def async_connect(self) -> None:
+        """Restore closed command and alarm sessions. PTZ connects on first use."""
         async with self._lock:
-            old, old_alarm = self.dvrip, self.dvrip_alarm
-            self.dvrip, self.dvrip_alarm = dvrip, dvrip_alarm
-        async with self._ptz_lock:
-            old_ptz, self.dvrip_ptz = self.dvrip_ptz, dvrip_ptz
-        if old:
-            old.close()
-        if old_alarm:
-            old_alarm.close()
-        if old_ptz:
-            old_ptz.close()
+            self.dvrip = await self._ensure_session(self.dvrip)
+            self.dvrip_alarm = await self._ensure_session(self.dvrip_alarm, alarm=True)
         self._auth_failures = 0
         if not self.connected:
             await self._safe(self.async_set_time())
@@ -219,21 +212,14 @@ class ICSeeDevice:
 
         A late answer would otherwise be read as the answer to the next command.
         """
-        cam = self._new_cam()
-        try:
-            await self._login(cam)
-        except (SomethingIsWrongWithCamera, CommandFailed, AuthFailed) as err:
-            # a rejected login here is the reconnect loop's business, not a reason
-            # to fail the poll differently
-            cam.close()
-            raise CannotConnect(str(err)) from err
         async with self._lock:
-            old, self.dvrip = self.dvrip, cam
-        if old:
-            old.close()
+            try:
+                self.dvrip = await self._ensure_session(self.dvrip)
+            except AuthFailed as err:
+                raise CannotConnect(str(err)) from err
 
     async def async_run(self) -> None:
-        """Keep reconnecting. Runs as a background task until cancelled."""
+        """Restore failed sessions until the entry is unloaded."""
         try:
             while True:
                 await asyncio.sleep(RECONNECT_INTERVAL)
@@ -281,21 +267,36 @@ class ICSeeDevice:
 
     async def _call(self, method: str, *args: Any) -> Any:
         async with self._lock:
-            if not self.dvrip or not self.dvrip.socket_writer:
+            cam = self.dvrip
+            if not cam or not cam.is_open:
                 raise CannotConnect("Not connected")
             try:
-                return await getattr(self.dvrip, method)(*args)
+                return await getattr(cam, method)(*args)
             except SomethingIsWrongWithCamera as err:
+                cam.close()  # discard late replies before the next command
                 raise CannotConnect(str(err)) from err
 
     async def _call_ptz(self, method: str, *args: Any) -> Any:
         """Like _call, but on the dedicated PTZ link so it never waits for a poll."""
         async with self._ptz_lock:
-            if not self.dvrip_ptz or not self.dvrip_ptz.socket_writer:
+            if self.dvrip is None:
                 raise CannotConnect("Not connected")
             try:
-                return await getattr(self.dvrip_ptz, method)(*args)
+                self.dvrip_ptz = await self._ensure_session(self.dvrip_ptz)
+            except AuthFailed as err:
+                raise CannotConnect(str(err)) from err
+            if self.dvrip is None:  # unloaded while logging in
+                self.dvrip_ptz.close()
+                self.dvrip_ptz = None
+                raise CannotConnect("Not connected")
+            cam = self.dvrip_ptz
+            try:
+                result = await getattr(cam, method)(*args)
+                if result is None:
+                    raise SomethingIsWrongWithCamera("No reply to PTZ command")
+                return result
             except SomethingIsWrongWithCamera as err:
+                cam.close()
                 raise CannotConnect(str(err)) from err
 
     async def async_get_config(self, name: str) -> Any:
@@ -359,9 +360,8 @@ class ICSeeDevice:
         """Play A-law audio on the speaker, on its own connection."""
         cam = self._new_cam()
         # talk_stream reads the connection itself and sends keepalives
-        cam.keep_alive = lambda loop: None
         try:
-            await self._login(cam)
+            await self._login(cam, keepalive=False)
             await cam.talk_stream(chunks)
         except SomethingIsWrongWithCamera as err:
             raise CannotConnect(str(err)) from err

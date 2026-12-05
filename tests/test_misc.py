@@ -434,7 +434,7 @@ class _LoginCam:
     async def connect(self, timeout=10) -> None:
         pass
 
-    async def login(self, loop) -> bool:
+    async def login(self, loop, *, keepalive=True) -> bool:
         _LoginCam.active += 1
         _LoginCam.most = max(_LoginCam.most, _LoginCam.active)
         await asyncio.sleep(0)
