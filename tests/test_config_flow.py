@@ -93,19 +93,56 @@ async def test_background_discovery(hass: HomeAssistant, mock_device) -> None:
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
+async def _discovered_at(hass: HomeAssistant, host: str, open_hosts: set[str]):
+    async def port_open(h: str, port: int) -> bool:
+        return h in open_hosts
+
+    with patch("custom_components.icsee_ptz.config_flow.async_port_open", port_open):
+        return await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={"source": config_entries.SOURCE_INTEGRATION_DISCOVERY},
+            data=asdict(CAMERA) | {"host": host},
+        )
+
+
 async def test_discovery_updates_ip(
     hass: HomeAssistant, mock_device, config_entry
 ) -> None:
     config_entry.add_to_hass(hass)
-    moved = asdict(CAMERA) | {"host": "192.0.2.99"}
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": config_entries.SOURCE_INTEGRATION_DISCOVERY},
-        data=moved,
-    )
+    # The old address stopped answering and the new one answers: follow it
+    result = await _discovered_at(hass, "192.0.2.99", {"192.0.2.99"})
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
     assert config_entry.data["host"] == "192.0.2.99"
+
+
+async def test_discovery_keeps_a_working_ip(
+    hass: HomeAssistant, mock_device, config_entry
+) -> None:
+    """A camera on Ethernet and Wi-Fi is found at both, with DVRIP on one (#84)."""
+    config_entry.add_to_hass(hass)
+    # The set address still answers: keep it
+    result = await _discovered_at(hass, "192.0.2.99", {"192.0.2.10", "192.0.2.99"})
+    assert result["reason"] == "already_configured"
+    assert config_entry.data["host"] == "192.0.2.10"
+    # Neither answers (camera off): no reason to move
+    result = await _discovered_at(hass, "192.0.2.99", set())
+    assert result["reason"] == "already_configured"
+    assert config_entry.data["host"] == "192.0.2.10"
+
+
+async def test_discovery_picks_the_address_that_answers() -> None:
+    from custom_components.icsee_ptz import discovery
+
+    wifi = CAMERA.__class__(**asdict(CAMERA) | {"host": "192.0.2.6"})
+    other = CAMERA.__class__(**asdict(CAMERA) | {"serial": "other"})
+
+    async def port_open(host: str, port: int) -> bool:
+        return host == CAMERA.host
+
+    with patch.object(discovery, "async_port_open", port_open):
+        assert await discovery._pick([wifi, CAMERA]) == CAMERA
+        assert await discovery._pick([other]) == other  # one answer: no check
 
 
 async def test_reauth(hass: HomeAssistant, mock_device, config_entry) -> None:

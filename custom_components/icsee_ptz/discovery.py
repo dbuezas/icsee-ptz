@@ -26,7 +26,7 @@ class DiscoveredCamera:
 
 class _Protocol(asyncio.DatagramProtocol):
     def __init__(self) -> None:
-        self.found: dict[str, DiscoveredCamera] = {}
+        self.found: dict[tuple[str, str], DiscoveredCamera] = {}
 
     def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
         if len(data) <= 21 or data[0] != 0xFF:
@@ -47,7 +47,7 @@ class _Protocol(asyncio.DatagramProtocol):
             )
         except (ValueError, KeyError, TypeError, OverflowError):
             return
-        self.found[camera.serial] = camera
+        self.found[camera.serial, camera.host] = camera
 
 
 def _socket(port: int) -> socket.socket:
@@ -59,6 +59,26 @@ def _socket(port: int) -> socket.socket:
     sock.bind(("", port))
     sock.setblocking(False)
     return sock
+
+
+async def async_port_open(host: str, port: int, timeout: float = 3) -> bool:
+    """Whether the camera accepts a connection there (DVRIP)."""
+    try:
+        _, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout)
+    except (OSError, TimeoutError):
+        return False
+    writer.close()
+    return True
+
+
+async def _pick(answers: list[DiscoveredCamera]) -> DiscoveredCamera:
+    # A camera on Ethernet and Wi-Fi answers from both, but serves DVRIP on one
+    # only (#84): take the address that accepts a connection
+    if len(answers) > 1:
+        for camera in answers:
+            if await async_port_open(camera.host, camera.port):
+                return camera
+    return answers[0]
 
 
 async def async_discover(timeout: float = 2) -> list[DiscoveredCamera]:
@@ -78,4 +98,7 @@ async def async_discover(timeout: float = 2) -> list[DiscoveredCamera]:
         _LOGGER.debug("Discovery failed: %s", err)
     finally:
         transport.close()
-    return list(protocol.found.values())
+    by_serial: dict[str, list[DiscoveredCamera]] = {}
+    for camera in protocol.found.values():
+        by_serial.setdefault(camera.serial, []).append(camera)
+    return [await _pick(answers) for answers in by_serial.values()]

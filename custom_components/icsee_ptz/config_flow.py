@@ -52,7 +52,7 @@ from .const import (
     DOMAIN,
 )
 from .device import AuthFailed, CannotConnect, ICSeeDevice
-from .discovery import DiscoveredCamera, async_discover
+from .discovery import DiscoveredCamera, async_discover, async_port_open
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -194,7 +194,19 @@ class ICSeePTZConfigFlow(ConfigFlow, domain=DOMAIN):
         """A camera was found by the background search."""
         camera = DiscoveredCamera(**discovery_info)
         await self.async_set_unique_id(camera.serial)
-        # Known camera: follow a changed IP address
+        # Known camera: follow a changed IP address, but only away from an
+        # address that stopped answering, to one that answers. A camera on
+        # Ethernet and Wi-Fi is found at both, with DVRIP on one only (#84)
+        entry = self.hass.config_entries.async_entry_for_domain_unique_id(
+            DOMAIN, camera.serial
+        )
+        if entry:
+            current = (entry.data[CONF_HOST], entry.data.get(CONF_PORT, DEFAULT_PORT))
+            found = (camera.host, camera.port)
+            if found != current and (
+                await async_port_open(*current) or not await async_port_open(*found)
+            ):
+                self._abort_if_unique_id_configured()
         self._abort_if_unique_id_configured(
             updates={CONF_HOST: camera.host, CONF_PORT: camera.port}
         )
