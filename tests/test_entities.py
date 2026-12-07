@@ -912,3 +912,56 @@ async def test_other_lenses_borrow_the_first_lens_sound(
             ("src", "dvrip://admin:secret@192.0.2.10:34567?channel=0&subtype=1"),
         ]
     ]
+
+
+async def test_rtsp_recordings_get_sound_through_go2rtc(
+    hass: HomeAssistant, setup_integration, mock_device
+) -> None:
+    """Recordings drop G.711 sound: RTSP cameras record go2rtc's AAC copy too."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from homeassistant.helpers import entity_component
+
+    calls = []
+
+    class Response:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        def raise_for_status(self):
+            pass
+
+    class Session:
+        def put(self, url, params, timeout):
+            calls.append(params)
+            return Response()
+
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.garten_rtsp_server"}, blocking=True
+    )
+    await hass.async_block_till_done()
+    camera = hass.data[entity_component.DATA_INSTANCES]["camera"].get_entity(
+        "camera.garten_main_stream"
+    )
+    rtsp = await camera.stream_source()
+    assert rtsp.startswith("rtsp://192.0.2.10:")
+
+    def fake_stream(hass, source, **kw):
+        return SimpleNamespace(source=source, set_update_callback=lambda cb: None)
+
+    hass.data["go2rtc"] = SimpleNamespace(
+        url="http://localhost:1984", session=Session()
+    )
+    with patch(
+        "custom_components.icsee_ptz.camera.create_stream", side_effect=fake_stream
+    ):
+        stream = await camera.async_create_stream()
+    name = f"icsee_ptz_{camera.unique_id}_aac"
+    assert stream.source == f"rtsp://localhost:8554/{name}?video&audio=aac"
+    assert calls == [
+        [("name", name), ("src", rtsp), ("src", f"ffmpeg:{name}#audio=aac")]
+    ]

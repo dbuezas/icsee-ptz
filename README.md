@@ -162,8 +162,11 @@ The video comes from the camera's RTSP server (Home Assistant's built-in go2rtc 
 support). If it is off, a repair message tells you to turn on the camera's **RTSP server** switch,
 or to use a full go2rtc (see below), which plays DVRIP and lets RTSP stay off.
 
-With a full go2rtc, recordings (`camera.record`) of DVRIP streams come from go2rtc's RTSP
-server (port 8554) and get AAC sound; Home Assistant's recorder drops the cameras' own G.711 sound.
+With a full go2rtc, recordings (`camera.record`) come from go2rtc's RTSP server (port 8554)
+and get AAC sound; Home Assistant's recorder drops the cameras' own G.711 sound. Without it,
+recordings of RTSP cameras have no sound.
+
+Home Assistant starts live video muted: tap the speaker icon in the camera's player to hear it.
 
 Cameras with several lenses send the first lens to every RTSP viewer as soon as two are open
 ([#79](https://github.com/dbuezas/icsee-ptz/issues/79)). When Home Assistant uses a full go2rtc

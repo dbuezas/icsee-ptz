@@ -11,8 +11,9 @@ Cameras without an RTSP server always use DVRIP, with a repair issue when the
 go2rtc can't play it.
 
 Recordings (camera.record) and HLS use Home Assistant's own ffmpeg, which has no
-DVRIP. For them the camera asks go2rtc for its copy of the stream over RTSP, with
-AAC sound: recordings drop the cameras' G.711 sound (#79).
+DVRIP, and recordings drop the cameras' G.711 sound (#79). With a full go2rtc,
+the camera gives them go2rtc's copy of the stream over RTSP, with AAC sound, for
+RTSP cameras too.
 
 Some multi-lens cameras have one microphone, heard on the first lens only (#79).
 The other lenses play a go2rtc stream that adds the first lens's sound. go2rtc
@@ -233,13 +234,16 @@ class ICSeeCamera(ICSeeEntity, Camera):
         )
 
     async def async_create_stream(self) -> Stream | None:
-        if not self._kind()[0]:
+        if not _go2rtc_server(self.hass):
             return await super().async_create_stream()
         if not self._create_stream_lock:
             self._create_stream_lock = asyncio.Lock()
         async with self._create_stream_lock:
             if not self.stream:
-                if not (source := await self._go2rtc_rtsp_source()):
+                source = await self._go2rtc_rtsp_source()
+                if not source and not self._kind()[0]:
+                    source = await self.stream_source()  # RTSP, without sound
+                if not source:
                     return None
                 self.stream = create_stream(
                     self.hass,
@@ -254,7 +258,7 @@ class ICSeeCamera(ICSeeEntity, Camera):
             return self.stream
 
     async def _go2rtc_rtsp_source(self) -> str | None:
-        """This DVRIP stream as RTSP from go2rtc, with the sound turned into AAC."""
+        """This stream as RTSP from go2rtc, with the sound turned into AAC."""
         if not (source := await self.stream_source()):
             return None
         name = f"{DOMAIN}_{self.unique_id}_aac"
