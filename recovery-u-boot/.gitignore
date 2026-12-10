@@ -1,0 +1,8 @@
+# Kept local only:
+# - this camera's own flash dump (accounts, Wi-Fi, serial number, MAC)
+this-camera-backup/
+# - the vendor firmware (see README: how to get it)
+stock-firmware/
+# Run-time files
+log.log
+FLASH_WRITE_IN_PROGRESS

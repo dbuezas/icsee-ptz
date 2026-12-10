@@ -837,6 +837,14 @@ class DVRIPCam(object):
         if not vprint:
             vprint = lambda x: print(x)
 
+        # Stop the keepalive worker for the whole upgrade: it reads the socket on
+        # its own, and a second reader racing with the block replies below breaks
+        # the protocol ("read() called while another coroutine is already waiting").
+        # The upgrade traffic itself keeps the session alive, so no pings are needed.
+        if self._worker is not None:
+            self._worker.cancel()
+            self._worker = None
+
         data = await self.set_command(
             "OPSystemUpgrade", {"Action": "Start", "Type": "System"}, 0x5F0
         )
@@ -871,21 +879,42 @@ class DVRIPCam(object):
 
         pkt = struct.pack("BB2xIIxBHI", 255, 0, self.session, blocknum, 1, 0x05F2, 0)
         self.socket_send(pkt)
-        vprint("Waiting for upgrade...")
-        while True:
-            reply, rcvd = await self.recv_json(rcvd)
-            print(reply)
-            if not reply:
-                return
-            if reply["Name"] == "" and reply["Ret"] == 100:
-                break
+        vprint("Waiting for the camera to acknowledge the last packet...")
+
+        # Every block was acknowledged above. The camera acknowledges the end-of-file packet by starting to report its
+        # progress: Ret 0, 1, 2 ... 100 as it writes the flash. (It never sends an "empty name, Ret 100" message: an
+        # earlier version waited for that and hung.) It does not always get to the end of the numbers, because it reboots
+        # by itself, and it never closes the connection, so a read without a time limit would wait forever. Success is
+        # that first progress report, i.e. the camera got the whole image; what follows is only shown, and silence or a
+        # closed connection ends it. An error code (512-514) is the only failure after that.
+        async def next_reply(limit):
+            nonlocal rcvd
+            try:
+                data, rcvd = await asyncio.wait_for(self.recv_json(rcvd), limit)
+            except asyncio.TimeoutError:
+                return "timeout"
+            return data
+
+        reply = await next_reply(120)
+        if reply == "timeout" or not reply:
+            vprint(
+                "Upgrade failed: the camera did not acknowledge the last packet (no progress report)"
+            )
+            return {"Ret": 0}
+        if reply["Ret"] in [512, 513, 514]:
+            vprint("Upgrade failed")
+            return reply
+        vprint(
+            f"Last packet acknowledged: the camera has the whole image and is writing it (Upgraded {reply['Ret']}%)"
+        )
 
         while True:
-            data, rcvd = await self.recv_json(rcvd)
-            print(reply)
-            if data is None:
-                vprint("Done")
-                return
+            data = await next_reply(
+                10
+            )  # progress comes every few seconds; 10 s of silence = it is rebooting
+            if data == "timeout" or data is None:
+                self.close()
+                return {"Ret": 515}  # silent or closed: it is writing / rebooting
             if data["Ret"] in [512, 514, 513]:
                 vprint("Upgrade failed")
                 return data
@@ -894,6 +923,9 @@ class DVRIPCam(object):
                 self.close()
                 return data
             vprint(f"Upgraded {data['Ret']}%")
+            if data["Ret"] >= 100:
+                self.close()
+                return {"Ret": 515}
 
     async def reassemble_bin_payload(self, metadata={}):
         def internal_to_type(data_type, value):

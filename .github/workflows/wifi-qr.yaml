@@ -1,0 +1,33 @@
+name: Wi-Fi QR page
+
+# Publishes wifi-qr/index.html (one self-contained file, no build step) to GitHub Pages.
+# Needs Settings > Pages > Source: "GitHub Actions" once.
+
+on:
+  push:
+    branches: [main]
+    paths: ["wifi-qr/**", ".github/workflows/wifi-qr.yaml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: wifi-qr
+      - id: deploy
+        uses: actions/deploy-pages@v4

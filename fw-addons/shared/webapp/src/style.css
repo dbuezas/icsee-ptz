@@ -1,0 +1,104 @@
+:root{--bg:#0f1115;--card:#181b22;--fg:#e6e8ee;--dim:#8b93a4;--line:#2a2f3a;--acc:#4c8dff;--bad:#ff6b6b;--ok:#4cc38a;--c:34px;color-scheme:dark}
+@media(prefers-color-scheme:light){:root{--bg:#f3f4f7;--card:#fff;--fg:#1b1e25;--dim:#677086;--line:#dde0e7;color-scheme:light}}
+/* touch screens: 40 px targets */
+@media(pointer:coarse){:root{--c:40px}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+button,input,select,.btn{font:inherit;color:inherit}
+button,input,select,.btn{height:var(--c);border-radius:8px;border:1px solid var(--line);padding:0 10px;line-height:normal;vertical-align:middle}
+button,.btn{background:var(--acc);border-color:transparent;color:#fff;padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+button:disabled{opacity:.5}
+button.g,.btn.g{background:none;color:var(--fg);border:1px solid var(--line)}
+button.d{background:var(--bad)}
+button.i{width:var(--c);padding:0;background:none;color:inherit;border:0}
+button.i.on{color:var(--acc)}
+input,select{background:var(--bg);min-width:0}
+/* own chevron (two gradients) instead of the native select arrow */
+select{appearance:none;-webkit-appearance:none;padding-right:28px;background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(135deg,var(--dim) 50%,transparent 50%);background-position:calc(100% - 15px) 50%,calc(100% - 10px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+input[type=checkbox]{width:20px;height:20px;justify-self:start;margin:0;flex:none}
+input[type=checkbox],input[type=range]{accent-color:var(--acc);padding:0;border:0;background:none}
+input[type=range]{height:var(--c);flex:1}
+input:focus,select:focus{outline:2px solid var(--acc);outline-offset:-1px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px}
+.dim{color:var(--dim)}
+.sp{flex:1}
+.err{color:var(--bad);margin:0}
+p{margin:0}
+/* login: fills the viewport too, scrolls inside if a keyboard leaves no room */
+.login{height:var(--h,100dvh);overflow:auto;display:grid;place-items:center;padding:16px}
+.login form{width:min(340px,100%);padding:24px;display:grid;gap:12px}
+.login h1{margin:0;font-size:20px}
+.login label:not(.row){display:grid;gap:4px}
+/* password field with the show/hide eye inside it, on the right */
+.login .pw{position:relative;display:grid}
+.login .pw input{padding-right:var(--c)}
+.login .pw button{position:absolute;right:0;top:0;color:var(--dim)}
+.login .hint{font-size:12px}
+.row{display:flex;gap:8px;align-items:center;min-height:var(--c)}
+/* the app: header + body, exactly the visible viewport, safe areas (notch) kept free */
+.app{height:var(--h,100dvh);display:grid;grid-template-rows:auto minmax(0,1fr);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;gap:8px;align-items:center;padding:6px 8px 6px 14px;border-bottom:1px solid var(--line);background:var(--card);min-width:0}
+header b,.model{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:520px){.model{display:none}}
+/* body: the video takes what is left; the settings panel is a side column (landscape) or a bottom sheet (portrait) */
+.body{display:grid;grid-template-columns:minmax(0,1fr) auto;min-height:0}
+.panel{width:min(380px,45vw);min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--card);border-left:1px solid var(--line)}
+/* portrait: the picture keeps its 16:9 at the top, the sheet gets the rest */
+@media(orientation:portrait){
+ .body{grid-template-columns:1fr}
+ .body.open{grid-template-rows:auto minmax(0,1fr)}
+ .body.open .view{aspect-ratio:16/9}
+ .panel{width:auto;border:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0}
+}
+/* the stage: picture + toolbar; overlays sit on the picture */
+.stage{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;background:#000;color:#fff}
+.view{grid-area:1/1;position:relative;overflow:hidden;display:grid;place-items:center;cursor:grab;touch-action:pan-y}
+.tf{position:absolute;inset:0}
+.view canvas,.view video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.ph{position:relative;color:#99a;padding:16px;text-align:center;pointer-events:none}
+.ov{grid-area:1/1;position:relative;pointer-events:none;container-type:size}
+.ov>*{pointer-events:auto}
+.bar{display:flex;gap:4px;align-items:center;padding:4px 8px;background:#111;min-width:0}
+.bar select{background-color:#000;border-color:#333;color:#fff}
+.stats{flex:1;min-width:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:6px}
+.stage.full{position:fixed;inset:0;z-index:5;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+/* PTZ joystick: a semi-transparent overlay in the picture's corner */
+.ptz{position:absolute;right:12px;bottom:12px;display:flex;align-items:flex-end;gap:8px;opacity:.7}
+.ptz:hover,.ptz:active{opacity:1}
+/* sized to the picture: up to 120 px (140 on touch screens), never more than 60 % of its height */
+.joy{position:relative;width:clamp(80px,60cqh,120px);aspect-ratio:1;border-radius:50%;background:#0006;border:2px solid #fff5;display:grid;place-items:center;touch-action:none;cursor:pointer}
+.joy b{position:absolute;left:50%;top:50%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;border:1px solid #fff2;pointer-events:none;transition:border-color .15s}
+.joy.on b{border-color:#fff4}
+.joy.on b.on{border:2px solid #fffd}
+@media(pointer:coarse){.joy{width:clamp(80px,60cqh,140px)}}
+/* --thumb: the thumb's opacity (the rings show faintly through it) */
+.joy{--thumb:.85}
+.joy i{position:relative;width:44%;height:44%;border-radius:50%;background:#ddd;opacity:var(--thumb);box-shadow:0 2px 8px #0008;transition:transform .2s;pointer-events:none}
+.joy.on i{transition:none;background:#fff}
+.zoom{display:grid;gap:6px}
+.zoom button{width:var(--c);background:#0006;border:2px solid #fff5;color:#fff;font-size:20px;padding:0;touch-action:none}
+/* settings */
+nav{display:flex;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+nav button{flex:1;height:auto;min-height:44px;background:none;color:var(--dim);border:0;border-radius:0;padding:0 10px;border-bottom:2px solid transparent}
+nav button.on{color:var(--fg);border-bottom-color:var(--acc)}
+.pane{padding:14px;display:grid;gap:10px;align-content:start;overflow:auto;overscroll-behavior:contain;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+.f{display:grid;grid-template-columns:minmax(0,130px) minmax(0,1fr);gap:8px;align-items:center;min-height:var(--c)}
+.f>span{color:var(--dim)}
+.mark{font-style:normal;margin-left:6px;font-size:12px}
+.mark.saved{color:var(--ok)}
+.mark.failed{color:var(--bad)}
+.rng{display:flex;gap:8px;align-items:center}
+.rng output{width:2ch;text-align:right}
+h3{margin:8px 0 0;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+table{border-collapse:collapse}
+td{padding:4px 8px 4px 0;border-bottom:1px solid var(--line);vertical-align:top;word-break:break-all}
+td:first-child{color:var(--dim);width:110px;word-break:normal}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.imp{display:grid;gap:8px;border:1px solid var(--line);border-radius:10px;padding:10px}
+.list{display:grid;max-height:40vh;overflow:auto}
+.list small{white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 16px;box-shadow:0 6px 24px #0006;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+.toast.on{opacity:1}
+.toast.bad{border-color:var(--bad)}

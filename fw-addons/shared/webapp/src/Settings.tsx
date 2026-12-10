@@ -1,0 +1,193 @@
+import { createSignal, For, Show, type JSX } from "solid-js";
+import { cam, device, needCam } from "./state";
+import { MSG, wsUrl } from "./dvrip";
+import { Editor, Check, Num, Pick, Row, Button, toast, type Binding, type Json } from "./ui";
+import { arr, get, hx, isObj, num, obj, str, type JsonObj } from "./json";
+import { PtzOptions } from "./Ptz";
+import Backup from "./Backup";
+
+const toHx = (n: number): string => "0x" + (n >>> 0).toString(16).toUpperCase().padStart(8, "0");
+const hexFlag = (b: Binding): Binding => [() => hx(b[0]()), (v, delay) => b[1](toHx(Number(v)), delay), b[2]]; // "0x00000001" <-> 1 / true
+// EsShutter: 0 = off, any level (factory 2) = on; on halves the frame rate in low light to expose longer
+const slowShutter = (b: Binding): Binding => [() => hx(b[0]()) != 0, (v, delay) => b[1](toHx(v ? 2 : 0), delay), b[2]];
+// the save result the Editor reads: Ret 603 = saved, applies after a reboot
+const ret = (j: Json): { Ret?: number } => ({ Ret: num(obj(j).Ret) });
+
+function Image() {
+  return (
+    <Editor load={() => needCam().get("Camera.Param")} save={(d) => needCam().set("Camera.Param", d).then(ret)}>
+      {(_, bb) => {
+        const b = (...k: string[]) => bb(0, ...k);
+        return (
+          <>
+            <Check label="Flip" b={hexFlag(b("PictureFlip"))} />
+            <Check label="Mirror" b={hexFlag(b("PictureMirror"))} />
+            <Pick label="Day / night" num b={hexFlag(b("DayNightColor"))} options={[[0, "Auto"], [1, "Always color"], [2, "Always black & white"]]} />
+            <Check label="Anti-flicker" b={hexFlag(b("RejectFlicker"))} />
+            <Check label="Slow shutter (halves fps in low light)" b={slowShutter(b("EsShutter"))} />
+            <Check label="Backlight comp." b={hexFlag(b("BLCMode"))} />
+            <Num label="AE sensitivity" range min={1} max={10} b={b("AeSensitivity")} />
+            <Num label="Noise red. day" range min={0} max={5} b={b("Day_nfLevel")} />
+            <Num label="Noise red. night" range min={0} max={5} b={b("Night_nfLevel")} />
+          </>
+        );
+      }}
+    </Editor>
+  );
+}
+
+// XM SDK CaptureSize list: the bit index in the capability masks is the position here
+const RES = "D1 HD1 BCIF CIF QCIF VGA QVGA SVCD QQVGA ND1 650TVL 720P 1_3M UXGA 1080P WUXGA 2_5M 3M 5M 1080N 4M 6M 8M 12M 4K 720N WSVGA NHD 3M_N 4M_N 5M_N 4K_N".split(" ");
+// the sizes a capability mask allows, plus the current one (so the select can show it)
+const masked = (m: Json | undefined, cur: string): string[] => {
+  const o = RES.filter((_, i) => (hx(m) >>> i) & 1);
+  if (cur && !o.includes(cur)) o.push(cur);
+  return o;
+};
+const STREAMS = [["MainFormat", "Main stream", "MainStream"], ["ExtraFormat", "Sub stream", "ExtraStream2"]] as const;
+
+function Video() {
+  const load = async (): Promise<Json> => {
+    const c = needCam();
+    const [enc, cap, loc] = await Promise.all([c.get("Simplify.Encode"), c.call(MSG.ability, "EncodeCapability"),
+      c.get("General.Location").catch((): Json => ({}))]);
+    return { enc, cap, max: get(loc, "VideoFormat") == "NTSC" ? 30 : 25 };
+  };
+  return (
+    <Editor load={load} save={(d) => needCam().set("Simplify.Encode", get(d, "enc") ?? null).then(ret)}>
+      {(d, bb) => (
+        <For each={STREAMS}>
+          {([k, title, st]) => {
+            const b = (...p: string[]) => bb("enc", 0, k, ...p), v = (...p: string[]) => b("Video", ...p);
+            const cap = (): JsonObj => obj(get(d(), "cap"));
+            const max = (): number => num(get(d(), "max")) || 25;
+            const cur = (what: string): string => str(v(what)[0]());
+            const codecs = (): string[] => {
+              const info = obj(arr(cap().EncodeInfo).find((i) => get(i, "StreamType") == st));
+              const o = ([["H.264", 7], ["H.265", 8]] as const).filter((c) => (hx(info.CompressionMask) >>> c[1]) & 1).map((c) => c[0] as string);
+              return o.includes(cur("Compression")) ? o : [...o, cur("Compression")];
+            };
+            // the sub stream's sizes depend on the main stream's size (ExImageSizePerChannelEx[0][main size index])
+            const sizes = (): string[] => k == "MainFormat"
+              ? masked(get(cap(), "ImageSizePerChannel", 0), cur("Resolution"))
+              : masked(get(cap(), "ExImageSizePerChannelEx", 0, RES.indexOf(str(get(d(), "enc", 0, "MainFormat", "Video", "Resolution"))))
+                  || get(cap(), "ExImageSizePerChannel", 0), cur("Resolution"));
+            return (
+              <>
+                <h3>{title}</h3>
+                <Show when={k == "ExtraFormat"}><Check label="Enabled" b={b("VideoEnable")} /></Show>
+                <Pick label="Codec" options={codecs()} b={v("Compression")} />
+                <Pick label="Resolution" options={sizes()} b={v("Resolution")} />
+                <Num label={`FPS (max ${max()})`} min={1} max={max()} b={v("FPS")} />
+                <Pick label="Bitrate control" options={["CBR", "VBR"]} b={v("BitRateControl")} />
+                <Pick label="Quality (VBR)" num options={[[1, "1 (lowest)"], 2, 3, 4, 5, [6, "6 (best)"]]} b={v("Quality")} />
+                <Num label="Bitrate kbit/s" min={32} max={16384} b={v("BitRate")} />
+                <Num label="I-frame every (s)" min={1} max={12} b={v("GOP")} />
+                <Check label="Audio" b={b("AudioEnable")} />
+              </>
+            );
+          }}
+        </For>
+      )}
+    </Editor>
+  );
+}
+
+function Overlay() {
+  const load = async (): Promise<Json> => {
+    const c = needCam();
+    const [w, t] = await Promise.all([c.get("AVEnc.VideoWidget"), c.call(MSG.getTitle, "ChannelTitle")]);
+    return { w, title: str(arr(t)[0]) };
+  };
+  // only what changed: the title has its own command
+  const save = async (d: Json, old: Json | undefined): Promise<{ Ret?: number } | void> => {
+    const c = needCam(), title = str(get(d, "title"));
+    if (title != str(get(old, "title"))) await c.call(MSG.setTitle, "ChannelTitle", [title]);
+    if (JSON.stringify(get(d, "w")) != JSON.stringify(get(old, "w"))) return c.set("AVEnc.VideoWidget", get(d, "w") ?? null).then(ret);
+  };
+  return (
+    <Editor load={load} save={save}>
+      {(d, b) => (
+        <>
+          <Check label="Show time" b={b("w", 0, "TimeTitleAttribute", "EncodeBlend")} />
+          <Check label="Show name" b={b("w", 0, "ChannelTitleAttribute", "EncodeBlend")} />
+          <Row label="Name" b={b("title")}><input maxLength={31} value={str(get(d(), "title"))} onChange={(e) => b("title")[1](e.currentTarget.value)} /></Row>
+        </>
+      )}
+    </Editor>
+  );
+}
+
+const ip = (h: Json | undefined): string => { const n = hx(h); return [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, n >>> 24].join("."); };
+const two = (n: number): string => String(n).padStart(2, "0");
+
+// "0x00096842": Sofia's total run time in minutes, summed over all boots (not the time since the last boot)
+const runTime = (h: Json | undefined): string => { const m = hx(h); return `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h`; };
+
+function Device() {
+  // network: the WiFi config, its live status, and the wired config (eth0 is often unused)
+  const [net, setNet] = createSignal<{ wired: JsonObj; wifi: JsonObj | null; link: JsonObj | null }>({ wired: {}, wifi: null, link: null });
+  const [time, setTime] = createSignal("");
+  const refresh = () => {
+    const c = needCam();
+    void Promise.all([c.get("NetWork.NetCommon").catch((): Json => ({})), c.get("NetWork.Wifi").catch((): Json => null),
+      c.call(MSG.info, "WifiRouteInfo").catch((): Json => null)])
+      .then(([wired, wifi, link]) => setNet({ wired: obj(wired), wifi: isObj(wifi) ? wifi : null, link: isObj(link) ? link : null }));
+    c.call(MSG.timeQuery, "OPTimeQuery").then((t) => setTime(str(t))).catch(() => {});
+  };
+  refresh();
+  const i = (): JsonObj => device()?.info ?? {};
+  const addr = (n: JsonObj): string => (n.HostIP ? `${ip(n.HostIP)} / ${ip(n.Submask)}, gateway ${ip(n.GateWay)}` : "");
+  const rows = (): [string, string][] => {
+    // WiFi is the link in use if the camera says so (WifiRouteInfo), else if it is enabled and has the address this
+    // page connected to; wired only if eth0 is up, or it has that address, or there is no WiFi at all
+    const { wired, wifi, link } = net(), host = new URL(wsUrl()).hostname;
+    const onWifi = !!wifi?.Enable && (link ? !!link.WlanStatus : ip(wifi.HostIP) == host);
+    const onWired = link ? !!link.Eth0Status : !onWifi || ip(wired.HostIP) == host;
+    const r: [string, string][] = [["Model", str(i().DeviceModel)], ["Firmware", str(i().SoftWareVersion)], ["Built", str(i().BuildTime)],
+      ["Serial", str(i().SerialNo)], ["Run time (total)", i().DeviceRunTime ? runTime(i().DeviceRunTime) : ""], ["Camera time", time()]];
+    if (onWifi && wifi) r.push(["WiFi", str(wifi.SSID) + (link && link.SignalLevel != null ? ` (signal ${str(link.SignalLevel)} %)` : "")],
+      ["WiFi IP", addr(wifi)], ["WiFi MAC", str(link?.WlanMac)]);
+    if (onWired) r.push(["Wired IP", addr(wired)], ["Wired MAC", str(wired.MAC)]);
+    if (wired.TCPPort) r.push(["Ports", `HTTP ${str(wired.HttpPort)}, DVRIP ${str(wired.TCPPort)}`]);
+    return r;
+  };
+  const setClock = async () => {
+    const d = new Date();
+    await needCam().call(MSG.opMachine, "OPTimeSetting", `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`);
+    toast("Time set");
+    refresh();
+  };
+  const reboot = async () => {
+    if (!confirm("Reboot the camera?")) return;
+    await needCam().call(MSG.opMachine, "OPMachine", { Action: "Reboot" });
+    toast("Rebooting...");
+  };
+  return (
+    <>
+      <table><tbody><For each={rows()}>{(r) => <tr><td>{r[0]}</td><td>{r[1]}</td></tr>}</For></tbody></table>
+      <div class="btns">
+        <Button class="g" onClick={setClock}>Set time from this computer</Button>
+        <Button class="d" onClick={reboot}>Reboot</Button>
+      </div>
+      <Backup />
+    </>
+  );
+}
+
+const TABS: Record<string, () => JSX.Element> = { Image, Video, Overlay, PTZ: PtzOptions, Device };
+
+// The settings panel (a side panel on wide screens, a bottom sheet on phones); only its pane scrolls.
+// A tab is built only while there is a connection (its parts call needCam).
+export default function Settings(p: { ptz: boolean }) {
+  const tabs = () => Object.keys(TABS).filter((t) => t != "PTZ" || p.ptz);
+  const [tab, setTab] = createSignal(localStorage.getItem("tab") || "Image");
+  const cur = () => (tabs().includes(tab()) ? tab() : "Image");
+  const pick = (t: string) => { setTab(t); localStorage.setItem("tab", t); };
+  return (
+    <aside class="panel">
+      <nav><For each={tabs()}>{(t) => <button classList={{ on: cur() == t }} onClick={() => pick(t)}>{t}</button>}</For></nav>
+      <div class="pane"><Show when={cam() && cur()} keyed>{(t) => TABS[t]?.()}</Show></div>
+    </aside>
+  );
+}

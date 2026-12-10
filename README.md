@@ -14,6 +14,28 @@ Home Assistant integration for ICSee/XMEye/DVR-IP/NetSurveillance/Sofia cameras.
 
 Each camera only gets the entities it supports. Requires Home Assistant 2025.10 or newer.
 
+## Custom firmware for some of these cameras
+
+If you have one of these cameras, [`fw-addons/`](fw-addons) has add-ons for its firmware:
+
+| Camera | Chip |
+|---|---|
+| X2C-WR | XM530 |
+| R80X30-PQ | XM530 |
+| G4-WR | Goke GK7202V300 |
+
+The add-ons include a root shell (telnet), RTSP, ONVIF, MQTT events, a web app, a higher frame rate, the full sensor
+view, digital zoom and faster Wi-Fi reconnection. You pick the ones you want; one script builds the image and another
+flashes it over the network, with the camera's own upgrade path. This integration works with or without them.
+
+A wrong flash can brick a camera, so read [the add-ons README](fw-addons/README.md) first.
+[`recovery-u-boot/`](recovery-u-boot) is how I brought an X2C-WR back over its serial port.
+
+## Wi-Fi setup without the app
+
+The [Wi-Fi QR page](https://dbuezas.github.io/icsee-ptz/) makes the QR code that iCSee cameras scan to join your Wi-Fi,
+so a camera can be set up without the iCSee app. The QR is made in your browser and nothing is sent anywhere.
+
 # Installation
 
 ### Option 1: [HACS](https://hacs.xyz/) Link

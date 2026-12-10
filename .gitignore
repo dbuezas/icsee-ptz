@@ -137,3 +137,6 @@ dmypy.json
 
 # Reverse engineering material (app, SDK, Ghidra), kept local
 /re/
+
+# Camera flash backups (dumps, configs with WiFi keys), kept local
+/backup/
