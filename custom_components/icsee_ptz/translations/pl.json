@@ -302,6 +302,9 @@
       "anti_flicker": {
         "name": "Redukcja migotania obrazu"
       },
+      "slow_shutter": {
+        "name": "Wolna migawka"
+      },
       "stabilization": {
         "name": "Stabilizacja obrazu"
       },

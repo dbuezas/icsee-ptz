@@ -171,6 +171,18 @@ SWITCHES: tuple[ICSeeSwitchEntityDescription, ...] = (
         entity_category=EntityCategory.CONFIG,
     ),
     ICSeeSwitchEntityDescription(
+        # Electronic slow shutter (XM SDK SDK_CameraParam EsShutter; the apps do not show it). On (factory value 2),
+        # the sensor halves its frame rate in low light to expose longer: 25 -> 12.5 fps on an XM530 R80X30-PQ at dusk.
+        # Off keeps the full frame rate (darker, noisier image in low light). Any non-zero level counts as on.
+        key="slow_shutter",
+        translation_key="slow_shutter",
+        config="Camera.Param",
+        path=("EsShutter",),
+        on_value="0x00000002",
+        off_value=HEX_OFF,
+        entity_category=EntityCategory.CONFIG,
+    ),
+    ICSeeSwitchEntityDescription(
         # not used by the official apps; meaning inferred from the field name
         key="auto_gain",
         translation_key="auto_gain",
@@ -429,6 +441,8 @@ class ICSeeSwitch(ICSeeConfigEntity, SwitchEntity):
             and isinstance(value, str)
             and value.startswith("0x")
         ):
+            if isinstance(desc.off_value, str) and desc.off_value.startswith("0x"):
+                return int(value, 16) != int(desc.off_value, 16)
             return int(value, 16) == int(desc.on_value, 16)
         if isinstance(desc.on_value, bool):
             return bool(value)

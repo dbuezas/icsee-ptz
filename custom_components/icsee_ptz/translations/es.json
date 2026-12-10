@@ -297,6 +297,9 @@
       "anti_flicker": {
         "name": "Imagen: antiparpadeo"
       },
+      "slow_shutter": {
+        "name": "Imagen: obturador lento"
+      },
       "stabilization": {
         "name": "Imagen: estabilización"
       },

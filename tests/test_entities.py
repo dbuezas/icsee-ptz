@@ -505,6 +505,7 @@ async def test_image_and_alarm_settings(
 ) -> None:
     states = {s.entity_id: s.state for s in hass.states.async_all()}
     assert states["switch.garten_image_anti_flicker"] == "off"
+    assert states["switch.garten_slow_shutter"] == "on"
     assert states["switch.garten_motion_push_notification"] == "on"
     assert states["switch.garten_motion_warning_light"] == "on"
     assert float(states["number.garten_image_noise_reduction_night"]) == 3

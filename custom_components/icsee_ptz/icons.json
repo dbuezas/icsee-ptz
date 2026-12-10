@@ -73,6 +73,9 @@
       "anti_flicker": {
         "default": "mdi:sine-wave"
       },
+      "slow_shutter": {
+        "default": "mdi:camera-timer"
+      },
       "stabilization": {
         "default": "mdi:vibrate-off"
       },

@@ -297,6 +297,9 @@
       "anti_flicker": {
         "name": "Bild: Anti-Flimmern"
       },
+      "slow_shutter": {
+        "name": "Bild: Langzeitbelichtung (halbiert fps)"
+      },
       "stabilization": {
         "name": "Bild: Stabilisierung"
       },

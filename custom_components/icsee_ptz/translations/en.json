@@ -302,6 +302,9 @@
       "anti_flicker": {
         "name": "Image anti-flicker"
       },
+      "slow_shutter": {
+        "name": "Slow shutter"
+      },
       "stabilization": {
         "name": "Image stabilization"
       },
