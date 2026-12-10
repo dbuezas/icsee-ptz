@@ -8,13 +8,26 @@
 #   xmpack.py usr.bin usr-x.squashfs.img:usr.sqfs:0x320000:0x740000
 import json, struct, sys, time, zipfile, zlib
 
-HARDWARE = "IPC_GK7202V300_G4-WR_S38"   # /mnt/custom/ProductDefinition
-FLASH_ID = "0x00204017"                  # XM25QH64C, as the upgrader prints it ("flashID:0x204017")
+HARDWARE = "IPC_GK7202V300_G4-WR_S38"  # /mnt/custom/ProductDefinition
+FLASH_ID = "0x00204017"  # XM25QH64C, as the upgrader prints it ("flashID:0x204017")
 
 
 def header(data, start, end, name=b"linux", typ=2):
-    h = struct.pack(">IIIIIIIBBBB32s", 0x27051956, 0, int(time.time()), len(data), start, end,
-                    zlib.crc32(data), 5, 2, typ, 1, name)
+    h = struct.pack(
+        ">IIIIIIIBBBB32s",
+        0x27051956,
+        0,
+        int(time.time()),
+        len(data),
+        start,
+        end,
+        zlib.crc32(data),
+        5,
+        2,
+        typ,
+        1,
+        name,
+    )
     return h[:4] + struct.pack(">I", zlib.crc32(h)) + h[8:]
 
 
@@ -28,8 +41,13 @@ for spec in sys.argv[2:]:
     d += b"\xff" * (room - len(d))
     files[name] = header(d, start, end) + d
     cmds.append({"Command": "Burn", "FileName": name})
-desc = {"UpgradeCommand": cmds, "Hardware": HARDWARE, "Vendor": "General", "CompatibleVersion": 1,
-        "SupportFlashType": [{"FlashID": FLASH_ID}]}
+desc = {
+    "UpgradeCommand": cmds,
+    "Hardware": HARDWARE,
+    "Vendor": "General",
+    "CompatibleVersion": 1,
+    "SupportFlashType": [{"FlashID": FLASH_ID}],
+}
 with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
     z.writestr("InstallDesc", json.dumps(desc, indent="\t"))
     for n, b in files.items():

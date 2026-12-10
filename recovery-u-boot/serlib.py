@@ -13,7 +13,9 @@ PW = "#Ux6@9V&4_Rz"  # generic u-boot password of these XM cameras
 
 # Power-cycle watchdog: the camera is plugged into a smart plug in Home Assistant.
 HA_URL = os.environ.get("XM_HA_URL", "http://homeassistant.local:8123")
-HA_SWITCH = os.environ.get("XM_HA_SWITCH", "")  # the smart plug's entity, e.g. switch.camera_plug
+HA_SWITCH = os.environ.get(
+    "XM_HA_SWITCH", ""
+)  # the smart plug's entity, e.g. switch.camera_plug
 HA_TOKEN_FILE = os.path.expanduser("~/.config/ha/token")
 # While this file exists, a flash write is in progress and the power is never cut (see flash_lock).
 FLASH_LOCK = os.path.join(HERE, "FLASH_WRITE_IN_PROGRESS")
@@ -176,7 +178,9 @@ class Port:
 
 def ha_switch(action):
     if not HA_SWITCH:
-        raise SystemExit("power-cycle needs the smart plug's entity: XM_HA_SWITCH=switch.... ")
+        raise SystemExit(
+            "power-cycle needs the smart plug's entity: XM_HA_SWITCH=switch.... "
+        )
     tok = open(HA_TOKEN_FILE).read().strip()
     req = urllib.request.Request(
         f"{HA_URL}/api/services/switch/{action}",

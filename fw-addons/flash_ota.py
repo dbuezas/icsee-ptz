@@ -64,8 +64,11 @@ async def main():
     if not res or res.get("Ret") != 515:
         print("FLASH FAILED:", res)
         sys.exit(1)
-    print("DONE: the camera acknowledged the last packet and is writing the image, then reboots by itself. "
-          "Do NOT cut power for about a minute.")
+    print(
+        "DONE: the camera acknowledged the last packet and is writing the image, then reboots by itself. "
+        "Do NOT cut power for about a minute."
+    )
+
 
 if __name__ == "__main__":
     asyncio.run(main())

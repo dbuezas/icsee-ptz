@@ -22,7 +22,9 @@ assert SAFE_LO <= OFF and OFF + PSIZE <= SAFE_HI, "outside the safe zone"
 args = [a for a in sys.argv[1:] if a != "--allow-mixed"]
 allow_mixed = "--allow-mixed" in sys.argv
 if not args:
-    sys.exit("usage: flash_user.py IMAGE [--allow-mixed]   (IMAGE: ../fw-addons/out/<...>.user, an XM530 cramfs)")
+    sys.exit(
+        "usage: flash_user.py IMAGE [--allow-mixed]   (IMAGE: ../fw-addons/out/<...>.user, an XM530 cramfs)"
+    )
 path = args[0]
 img = open(path, "rb").read()
 assert len(img) == PSIZE, len(img)
