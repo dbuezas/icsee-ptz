@@ -1,8 +1,8 @@
 #!/bin/sh
 # wifi-repeater add-on: repeaterd. Turns the camera into a Wi-Fi repeater (README.md), in "route" mode: an access
-# point on the radio's spare interface (AP, p2p0), on the same channel as the camera's own Wi-Fi link (STA: the
-# interface of the default route, eth2 or eth3). Clients get their address from the home router through dhcpfwd,
-# and the camera routes and proxy-ARPs for them, so they are on the home network.
+# point on the radio's spare interface (AP: p2p0, or wlan1 on the CareCam), on the same channel as the camera's own
+# Wi-Fi link (STA: the interface of the default route, eth2, eth3 or wlan0). Clients get their address from the home
+# router through dhcpfwd, and the camera routes and proxy-ARPs for them, so they are on the home network.
 #
 # One reconcile() every 5 s compares what is wanted with what runs, and changes only what differs:
 # - wanted: the access point is on when the config file has an ssid and a pass and no enabled=0 (the web app and
@@ -19,8 +19,8 @@
 # The firmware has no wc, tail, cmp, head or tr: shell built-ins only.
 CONF=${REPEATER_CONF:-/mnt/mtd/repeater.conf}
 BIN=${REPEATER_BIN:-/usr/bin}   # mdnsrelay, dhcpfwd, wifictl; both overridable, to test from RAM before flashing
+AP=${REPEATER_AP:-p2p0}         # the radio's spare interface (the CareCam's is wlan1)
 RUN=/var/run/repeater
-AP=p2p0
 mkdir -p $RUN
 chmod 700 $RUN
 LOG=$RUN/log
@@ -147,7 +147,9 @@ up() {
   fi
   set -- $(ifconfig $AP 2>/dev/null)
   case " $* " in *" addr:$MYIP "*" UP "*) ;; *) ifconfig $AP $MYIP netmask 255.255.255.255 up ;; esac
-  for f in ip_forward conf/$AP/proxy_arp conf/$STA/proxy_arp; do set_sysctl /proc/sys/net/ipv4/$f 1; done
+  # arp_accept: a repeater behind this one (a chain) announces its clients with gratuitous ARPs; these create the
+  # ARP entries that sync_routes turns into routes (by default Linux only updates entries it already has)
+  for f in ip_forward conf/$AP/proxy_arp conf/$STA/proxy_arp conf/$AP/arp_accept; do set_sysctl /proc/sys/net/ipv4/$f 1; done
   relay_to=${DHCP:-$GW}
   if ! alive $RUN/dhcpfwd.pid || [ "$(cat $RUN/dhcpfwd.to 2>/dev/null)" != "$relay_to" ]; then
     alive $RUN/dhcpfwd.pid && kill "$(cat $RUN/dhcpfwd.pid)"
@@ -165,7 +167,7 @@ down() {
   for p in mdnsrelay dhcpfwd hostapd; do alive $RUN/$p.pid && kill "$(cat $RUN/$p.pid)"; rm -f $RUN/$p.pid; done
   for ip in $(ap_routes); do route del -host $ip dev $AP; done
   set_sysctl /proc/sys/net/ipv4/ip_forward 0
-  for f in /proc/sys/net/ipv4/conf/*/proxy_arp; do set_sysctl $f 0; done
+  for f in /proc/sys/net/ipv4/conf/*/proxy_arp /proc/sys/net/ipv4/conf/$AP/arp_accept; do [ -f $f ] && set_sysctl $f 0; done
   set -- $(ifconfig $AP 2>/dev/null)
   case " $* " in *" UP "*) ifconfig $AP 0.0.0.0 down ;; esac
   SLAB0=

@@ -76,8 +76,28 @@ There is no NAT (the kernel has no netfilter). A true bridge would need the rout
 from a client, which home routers allow only for their own repeaters; routing with proxy ARP gives the same
 result: one network.
 
-Tested 2026-12-11 on the X2C-WR, the R80X30-PQ and the G4-WR, with a phone and a CareCam as clients: DHCP,
-reachability both ways, `.local` names (X2C-WR), client leaving and joining another repeater.
+Repeaters can be chained: a repeater can be the client of another one. Its gratuitous ARPs then reach the upstream
+repeater, which takes them in (`arp_accept` on its access point side) and routes those clients too.
+
+## Tested
+
+2026-12-11/12, from RAM first, then flashed: the X2C-WR, the R80X30-PQ and the G4-WR, with a phone and a CareCam as
+clients. DHCP, reachability both ways, `.local` names (X2C-WR), a client leaving and joining another repeater, the
+settings API, and a chain (router, R80X30-PQ, X2C-WR, CareCam). The same script also runs on my CareCam
+([carecam-ptz](https://github.com/dbuezas/carecam-ptz), `addons/wifi-repeater`).
+
+Speed, a 1 to 16 MB download from a computer on the home network to a CareCam (which gets 28 to 31 Mbit/s straight
+from the router):
+
+| Through | Mbit/s | Ping (average) |
+|---|---|---|
+| X2C-WR | 4.5 to 5 | 52 ms |
+| R80X30-PQ | 3.5 to 3.9 | 66 ms |
+| G4-WR | 2.4 to 2.5 | 65 ms |
+| R80X30-PQ, then X2C-WR (chain) | 4.1 to 4.7 | 77 ms |
+
+The radio sends each packet twice on one channel (in, then out), and the X2C-WR's CPU stays about half idle, so
+the radio is the limit. Enough for web pages, Home Assistant and camera video.
 
 ## Memory guard
 

@@ -51,9 +51,9 @@ static int stations(const char *path) {
     for (int i = 0; i < 64; i++) {  // at most 64 clients
         if (connect(s, (struct sockaddr *)&to, sizeof to) < 0 || send(s, cmd, strlen(cmd), 0) < 0) break;
         ssize_t n = recv(s, buf, sizeof buf - 1, 0);
-        if (n <= 0) break;
+        if (n < 0) break;
         buf[n] = 0;
-        ret = 0;  // hostapd answered
+        ret = 0;  // hostapd answered (an empty answer: no more clients)
         if (n < 17 || buf[2] != ':') break;  // the answer starts with the MAC; empty or FAIL = no more
         buf[17] = 0;
         printf("%s\n", buf);

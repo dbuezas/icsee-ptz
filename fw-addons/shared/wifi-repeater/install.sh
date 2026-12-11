@@ -1,6 +1,7 @@
 # wifi-repeater add-on: sourced by ../../build.sh (cwd = this folder; TREE, CC, STRIP, boot_line are set).
 # The camera repeats its Wi-Fi as a second access point, on the same network (README.md).
-[ -x "$TREE/sbin/hostapd" ] || [ -x "$TREE/bin/hostapd" ] || { echo "ERROR: no hostapd in this firmware's /usr"; exit 1; }
+# hostapd is in /usr/sbin (XM530) or is a link in /usr/bin to another partition (G4-WR: /mnt/web/hostapd)
+[ -x "$TREE/sbin/hostapd" ] || [ -L "$TREE/bin/hostapd" ] || [ -x "$TREE/bin/hostapd" ] || { echo "ERROR: no hostapd in this firmware's /usr"; exit 1; }
 for t in mdnsrelay dhcpfwd wifictl; do
   $CC -static -Os -Wall -o "$WORK/$t" $t.c
   $STRIP "$WORK/$t"
