@@ -58,6 +58,7 @@ itself), 1 on failure.
 | [`mqtt-onvif-events`](xm530/mqtt-onvif-events/README.md) | XM530 | Motion and person alarms to MQTT (with Home Assistant discovery) and to ONVIF events. |
 | [`full-sensor-view`](xm530/full-sensor-view/README.md) | X2C-WR | The whole sensor instead of a 720p window scaled up: 720p with 3D noise reduction (default), or real 1080p. |
 | [`digital-zoom`](xm530/digital-zoom/README.md) | X2C-WR | Live digital zoom up to 1.5x, done in the chip's scaler, driven by the PTZ zoom buttons of any app. |
+| [`wifi-repeater`](xm530/wifi-repeater/README.md) | X2C-WR | The camera repeats its Wi-Fi as a second network, on the same LAN: clients get home addresses, `.local` names work. |
 | [`full-frame-rate`](shared/full-frame-rate/README.md) | R80X30-PQ, X2C-WR, G4-WR | 25 fps instead of about 12. It picks the fix for the camera's chip: on the XM530 a second video buffer, so the main stream stops dropping every other frame; on the G4-WR the sensor at 25 fps, and a real 1080P main stream size. |
 
 The XM530 add-ons were only tested on XM530 cameras. Most of them only speak DVRIP to the camera's main program, so
