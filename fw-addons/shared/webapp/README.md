@@ -12,7 +12,7 @@ TELNET_PASS=... ../../build.sh FIRMWARE telnet webapp      # WEBAPP_PORT=... cha
 ```
 
 `install.sh` rebuilds the page with `bun` when its sources are newer than `dist/index.htm`, builds `wsdvrip`, and puts
-both into `/usr`: about 17 KB (`/usr/bin/wsdvrip`) plus the 64 KB page (`/usr/share/webapp/index.htm`, 25 KB gzip).
+both into `/usr`: about 17 KB (`/usr/bin/wsdvrip`) plus the 66 KB page (`/usr/share/webapp/index.htm`, 26 KB gzip).
 `wsdvrip` serves the page and its WebSocket on port 80 (`WEBAPP_PORT`). On the Goke, the page that `build_web.sh` puts
 in the web partition always sends the browser to port 80, whatever `WEBAPP_PORT` is.
 
@@ -85,6 +85,10 @@ What it does:
   to. On the XM530 cameras the `Auth` field of `NetWork.Wifi` is binary junk with raw control characters, which
   `JSON.parse` refuses; the DVRIP client drops control characters from every reply before parsing.
   `DeviceRunTime` is Sofia's total run time in minutes over all boots, not the time since the last boot.
+- Wi-Fi repeater (Device tab), only when the firmware has the `wifi-repeater` add-on (`GET /addon/wifi-repeater`
+  answers 200): on/off, network name and password (8 to 63 characters, same eye button as the login), through
+  `wsdvrip`'s add-on settings API (`GET`/`PUT /addon/NAME`, see the top of `wsdvrip.c`) with the admin password
+  hash the page keeps; the camera applies changes within 5 s.
 - Configuration backup (Device tab), with plain DVRIP config commands, so it works across my cameras: Export reads
   each config group (`getconfig` of `General`, `Camera`, `AVEnc`, `NetWork`, ...: one request returns all the
   group's sections) and saves one JSON file with every section plus model, serial and firmware (108 sections,
@@ -94,7 +98,7 @@ What it does:
   user sections" is ticked (with a warning). A file from another model gets a warning.
 
 No images (the icons are inline SVG), no fonts. Solid.js, bundled by Vite into ONE self-contained `index.htm`:
-64 KB raw (65,683 bytes), 25 KB gzip. `digital-ptz.ts` is minified and trimmed into the same file.
+66 KB raw (67,777 bytes), 26 KB gzip. `digital-ptz.ts` is minified and trimmed into the same file.
 
 ## Files
 

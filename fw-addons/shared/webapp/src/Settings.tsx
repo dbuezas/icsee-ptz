@@ -1,7 +1,7 @@
 import { createSignal, For, Show, type JSX } from "solid-js";
-import { cam, device, needCam } from "./state";
+import { auth, cam, device, needCam } from "./state";
 import { MSG, wsUrl } from "./dvrip";
-import { Editor, Check, Num, Pick, Row, Button, toast, type Binding, type Json } from "./ui";
+import { Editor, Check, Num, Pick, Row, Button, Pw, toast, type Binding, type Json } from "./ui";
 import { arr, get, hx, isObj, num, obj, str, type JsonObj } from "./json";
 import { PtzOptions } from "./Ptz";
 import Backup from "./Backup";
@@ -170,8 +170,53 @@ function Device() {
         <Button class="g" onClick={setClock}>Set time from this computer</Button>
         <Button class="d" onClick={reboot}>Reboot</Button>
       </div>
+      <Repeater />
       <Backup />
     </>
+  );
+}
+
+// The wifi-repeater add-on's config file (key=value lines), through wsdvrip's /addon/ HTTP API on the page's own host.
+// Shown only if the firmware has the add-on (GET answers 200). The file on the camera is the truth: every reply
+// replaces `conf`, and the switch is put back to it after each save. The add-on applies changes within 5 s.
+function Repeater() {
+  const [conf, setConf] = createSignal<Record<string, string> | null>(null);
+  const [ssid, setSsid] = createSignal(""), [pass, setPass] = createSignal("");
+  const [busy, setBusy] = createSignal(false), [msg, setMsg] = createSignal({ t: "", bad: false });
+  const req = async (body?: string): Promise<Record<string, string>> => {
+    // the server accepts only admin; the hash is the one the page keeps after login
+    const r = await fetch(wsUrl().replace(/^ws/, "http") + "addon/wifi-repeater", { method: body ? "PUT" : "GET", body,
+      headers: { Authorization: "Basic " + btoa("admin:" + (auth()?.h ?? "")) } });
+    if (!r.ok) throw new Error(r.status == 401 ? "Refused: needs the admin login" : `Failed (HTTP ${r.status})`);
+    const c = Object.fromEntries((await r.text()).split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+    setConf(c);
+    return c;
+  };
+  void req().then((c) => { setSsid(c.ssid ?? ""); setPass(c.pass ?? ""); }, () => {});
+  const on = () => conf()?.enabled != "0"; // a missing key means on
+  const put = async (body: string) => {
+    setBusy(true);
+    try { await req(body); setMsg({ t: "Saved", bad: false }); } catch (x) { setMsg({ t: x instanceof Error ? x.message : String(x), bad: true }); }
+    setBusy(false);
+  };
+  const save = () => {
+    const s = ssid(), p = pass();
+    const e = /[\r\n]/.test(s + p) ? "No line breaks" : !s || new TextEncoder().encode(s).length > 32 ? "Network name: 1 to 32 characters"
+      : p.length < 8 || p.length > 63 ? "Password: 8 to 63 characters" : "";
+    if (e) setMsg({ t: e, bad: true }); else void put(`ssid=${s}\npass=${p}\n`);
+  };
+  return (
+    <Show when={conf()}>
+      <h3>Wi-Fi repeater</h3>
+      <Row label="On">
+        <input type="checkbox" checked={on()} disabled={busy()}
+          onChange={(e) => { const el = e.currentTarget; void put("enabled=" + (el.checked ? 1 : 0)).then(() => (el.checked = on())); }} />
+      </Row>
+      <Row label="Network name"><input maxLength={32} value={ssid()} onInput={(e) => setSsid(e.currentTarget.value)} autocomplete="off" /></Row>
+      <Row label="Password"><Pw value={pass()} onInput={setPass} autocomplete="new-password" /></Row>
+      <div class="row"><button disabled={busy()} onClick={save}>Save</button><span class={msg().bad ? "err" : "dim"}>{msg().t}</span></div>
+      <p class="dim">Devices on this network are on your home network too. The camera applies changes within 5 s.</p>
+    </Show>
   );
 }
 

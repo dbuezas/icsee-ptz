@@ -32,9 +32,9 @@ p{margin:0}
 .login h1{margin:0;font-size:20px}
 .login label:not(.row){display:grid;gap:4px}
 /* password field with the show/hide eye inside it, on the right */
-.login .pw{position:relative;display:grid}
-.login .pw input{padding-right:var(--c)}
-.login .pw button{position:absolute;right:0;top:0;color:var(--dim)}
+.pw{position:relative;display:grid}
+.pw input{padding-right:var(--c)}
+.pw button{position:absolute;right:0;top:0;color:var(--dim)}
 .login .hint{font-size:12px}
 .row{display:flex;gap:8px;align-items:center;min-height:var(--c)}
 /* the app: header + body, exactly the visible viewport, safe areas (notch) kept free */
