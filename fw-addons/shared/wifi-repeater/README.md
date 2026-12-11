@@ -4,13 +4,13 @@ The camera opens a second Wi-Fi network next to its own link, on the same radio 
 are on the **same network** as everything else: they get their address from the home router, Home Assistant and
 other devices reach them and they reach everything, and `.local` names (`homeassistant.local`) work.
 
-I use it to bring Wi-Fi to a spot the router does not reach but a camera does. Tested on the X2C-WR (2026-12-11):
-a phone and a CareCam on it at once, web browsing, YouTube, Home Assistant, and live video from both cameras
-through it, about 11 Mbit/s at best (one radio takes turns between the two networks).
+I use it to bring Wi-Fi to a spot the router does not reach but a camera does. On the X2C-WR: a phone and a
+CareCam on it at once, web browsing, YouTube, Home Assistant, and live video from both cameras through it, about
+11 Mbit/s at best (one radio takes turns between the two networks).
 
 ## Setup
 
-The easy way: with the [`webapp`](../../shared/webapp/README.md) add-on, the web page's settings and the Home
+The easy way: with the [`webapp`](../webapp/README.md) add-on, the web page's settings and the Home
 Assistant integration both show a *Wi-Fi repeater* switch, a network name and a password.
 
 Or by hand: write `/mnt/mtd/repeater.conf` on the camera (over telnet). `/mnt/mtd` keeps it across reboots and
@@ -44,13 +44,17 @@ The web page and Home Assistant change the file through the webapp's server, `ws
 ## How it works ("route" mode)
 
 - `hostapd` (part of the stock firmware) runs the access point on `p2p0`, the radio's spare interface, on the
-  channel of the camera's own link (`eth2`). If the router changes channel, the access point follows.
-- Clients send DHCP to `dhcprelay` (busybox), which passes it to the router, so they get normal home addresses.
+  channel of the camera's own link (`eth2` or `eth3`, the interface of the default route). If the router changes
+  channel, the access point follows.
+- Clients send DHCP to `dhcpfwd`, which passes it to the router, so they get normal home addresses.
 - `p2p0` has the camera's own address as a /32. With forwarding and proxy ARP on both sides, the camera answers
   ARP for its clients on the home side and for the home network on the client side, and routes between them.
-  Each client gets a /32 route while it is associated (`iw` station list + ARP table); a client that leaves
-  loses it at once, so it works again when it joins the home Wi-Fi directly.
-- `mdnsrelay` (C, ~60 KB) repeats mDNS between both sides:
+  Each client gets a /32 route while it is associated (hostapd's client list + the ARP table); a client that
+  leaves loses it at once, so it works again when it joins the home Wi-Fi directly.
+- When a client joins, gratuitous ARPs tell the home network that its address is here now, and tell the client
+  that the home hosts are behind the camera. Without them, devices keep sending to MACs that are no longer
+  reachable that way, for a minute or more.
+- `mdnsrelay` repeats mDNS between both sides:
   - Toward the clients it sends a unicast copy to each one, never multicast: the X2C-WR's Wi-Fi driver (atbm)
     hung the whole camera after a few "Multicast delivery timeout"s on multicast to a sleeping phone.
   - Android looks up `homeassistant.local` with a plain DNS query from a random port, which takes only a unicast
@@ -59,8 +63,21 @@ The web page and Home Assistant change the file through the webapp's server, `ws
   differs. It forks almost nothing: on the X2C-WR, with about 1 MB free, a shell monitor that ran `ps`, `awk` and
   `iw` every 2 s was enough to crash the camera within minutes.
 
-There is no NAT (the kernel has no netfilter) and no bridge on the X2C-WR. A "bridge" mode for cameras whose
-kernel has one is planned.
+The three small C helpers make one code path for every camera, whatever its firmware has:
+
+| Helper | Does | Instead of |
+|---|---|---|
+| `wifictl freq` | the channel of the camera's link (wireless-extensions ioctl) | `iw` (the G4-WR has none); the R80X30-PQ's kernel has no wireless extensions, so there `repeaterd` falls back to its `iw` |
+| `wifictl stations` | the associated clients (hostapd's control socket) | `iw` |
+| `wifictl garp` | the gratuitous ARPs | busybox `arping`, which refuses addresses the camera does not own |
+| `dhcpfwd` | the DHCP relay | busybox `dhcprelay` (the G4-WR has none) |
+
+There is no NAT (the kernel has no netfilter). A true bridge would need the router to accept "4-address" frames
+from a client, which home routers allow only for their own repeaters; routing with proxy ARP gives the same
+result: one network.
+
+Tested 2026-12-11 on the X2C-WR, the R80X30-PQ and the G4-WR, with a phone and a CareCam as clients: DHCP,
+reachability both ways, `.local` names (X2C-WR), client leaving and joining another repeater.
 
 ## Memory guard
 

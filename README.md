@@ -307,7 +307,7 @@ Entities only appear if the camera supports them.
 | Restarts (abnormal) | sensor | How often the camera restarted because its video stopped. |
 | Restarts (network loss) | sensor | How often the camera restarted because the network was lost. |
 | Siren | siren | The camera's built-in alarm siren. |
-| Wi-Fi repeater / name / password | switch/text | On / off, network name and WPA2 password of the [Wi-Fi repeater add-on](fw-addons/xm530/wifi-repeater). Only on cameras with that add-on and the web app add-on; polled every minute. |
+| Wi-Fi repeater / name / password | switch/text | On / off, network name and WPA2 password of the [Wi-Fi repeater add-on](fw-addons/shared/wifi-repeater). Only on cameras with that add-on and the web app add-on; polled every minute. |
 | **Security** | | |
 | RTSP server | switch | The camera's RTSP video server (port 554). Needed for the camera entities. |
 | Cloud access (P2P) | switch | The XMEye/ICSee cloud connection that lets the apps reach the camera from anywhere. Turn it off if you only use it at home. |
