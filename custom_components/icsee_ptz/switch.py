@@ -16,6 +16,7 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .coordinator import ICSeeConfigEntry
 from .entity import ICSeeConfigEntity, ICSeeConfigEntityDescription, config_entities
+from .wifi_repeater import KEY_ENABLED, WifiRepeaterEntity, is_enabled
 
 PARALLEL_UPDATES = 1
 
@@ -424,6 +425,8 @@ async def async_setup_entry(
     coordinator = entry.runtime_data.coordinator
     entities = config_entities(coordinator, SWITCHES, ICSeeSwitch)
     entities += config_entities(coordinator, (DST,), DaylightSavingSwitch)
+    if repeater := entry.runtime_data.wifi_repeater:
+        entities.append(WifiRepeaterSwitch(repeater))
     async_add_entities(entities)
 
 
@@ -516,3 +519,21 @@ class DaylightSavingSwitch(ICSeeSwitch):
                 ("DSTEnd",): point(period[1]),
             }
         )
+
+
+class WifiRepeaterSwitch(WifiRepeaterEntity, SwitchEntity):
+    """The Wi-Fi repeater add-on on / off."""
+
+    key = KEY_ENABLED
+    _attr_translation_key = "wifi_repeater"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    @property
+    def is_on(self) -> bool | None:
+        return is_enabled(self.coordinator.data)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.coordinator.async_write({KEY_ENABLED: "1"})
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.coordinator.async_write({KEY_ENABLED: "0"})

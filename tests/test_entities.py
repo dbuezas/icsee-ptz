@@ -15,6 +15,11 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed_exact
 
 from custom_components.icsee_ptz.switch import dst_period
+from custom_components.icsee_ptz.wifi_repeater import (
+    format_conf,
+    is_enabled,
+    parse_conf,
+)
 
 from .conftest import SERIAL
 
@@ -966,3 +971,71 @@ async def test_rtsp_recordings_get_sound_through_go2rtc(
     assert calls == [
         [("name", name), ("src", rtsp), ("src", f"ffmpeg:{name}#audio=aac")]
     ]
+
+
+def test_wifi_repeater_conf() -> None:
+    conf = parse_conf("ssid=Garden\npass=a=b c\n\n# note\nenabled=0\r\n")
+    assert conf == {"ssid": "Garden", "pass": "a=b c", "enabled": "0"}
+    assert not is_enabled(conf)
+    assert is_enabled({"ssid": "Garden"})  # missing = enabled
+    assert format_conf({"ssid": "Garden", "enabled": "1"}) == "ssid=Garden\nenabled=1\n"
+    with pytest.raises(ValueError):
+        format_conf({"ssid": "a\nenabled=0"})
+
+
+async def test_no_wifi_repeater_without_addon(
+    hass: HomeAssistant, setup_integration
+) -> None:
+    assert hass.states.get("switch.garten_wi_fi_repeater") is None
+    assert hass.states.get("text.garten_wi_fi_repeater_name") is None
+
+
+async def test_wifi_repeater(hass: HomeAssistant, mock_device, config_entry) -> None:
+    mock_device.repeater_conf = "ssid=Garden\npass=secret123\n"
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert hass.states.get("switch.garten_wi_fi_repeater").state == "on"
+    assert hass.states.get("text.garten_wi_fi_repeater_name").state == "Garden"
+    assert hass.states.get("text.garten_wi_fi_repeater_password").state == "secret123"
+
+    await hass.services.async_call(
+        "switch",
+        "turn_off",
+        {"entity_id": "switch.garten_wi_fi_repeater"},
+        blocking=True,
+    )
+    assert mock_device.http_requests[-1] == ("PUT", "enabled=0\n")
+    assert hass.states.get("switch.garten_wi_fi_repeater").state == "off"
+
+    await hass.services.async_call(
+        "text",
+        "set_value",
+        {"entity_id": "text.garten_wi_fi_repeater_name", "value": "Roof"},
+        blocking=True,
+    )
+    assert mock_device.repeater_conf == "pass=secret123\nenabled=0\nssid=Roof\n"
+    assert hass.states.get("text.garten_wi_fi_repeater_name").state == "Roof"
+
+    with pytest.raises(ValueError):  # checked by Home Assistant (characters)
+        await hass.services.async_call(
+            "text",
+            "set_value",
+            {"entity_id": "text.garten_wi_fi_repeater_password", "value": "short"},
+            blocking=True,
+        )
+    with pytest.raises(ServiceValidationError):  # the camera counts bytes
+        await hass.services.async_call(
+            "text",
+            "set_value",
+            {"entity_id": "text.garten_wi_fi_repeater_name", "value": "ñ" * 20},
+            blocking=True,
+        )
+
+    # polled every 60 s
+    mock_device.repeater_conf = "ssid=Other\npass=secret123\nenabled=1\n"
+    async_fire_time_changed_exact(hass, dt_util.utcnow() + timedelta(seconds=61))
+    await hass.async_block_till_done()
+    assert hass.states.get("text.garten_wi_fi_repeater_name").state == "Other"
+    assert hass.states.get("switch.garten_wi_fi_repeater").state == "on"

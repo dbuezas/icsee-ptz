@@ -23,6 +23,7 @@ from .device import (
     ConfigNotSupported,
     ICSeeDevice,
 )
+from .wifi_repeater import WifiRepeaterCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -123,6 +124,8 @@ class ICSeeData:
 
     device: ICSeeDevice
     coordinator: ICSeeCoordinator
+    # None if the camera has no Wi-Fi repeater add-on
+    wifi_repeater: WifiRepeaterCoordinator | None = None
 
 
 class ICSeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
