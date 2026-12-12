@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import date, timedelta
+from types import SimpleNamespace
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
+import aiohttp
 import pytest
 
 from homeassistant.core import HomeAssistant
@@ -1013,12 +1016,19 @@ async def test_wifi_repeater_not_for_other_users(
     assert mock_device.http_requests == []
 
 
+def _refused() -> aiohttp.ClientConnectorError:
+    key = SimpleNamespace(host="192.0.2.1", port=80, ssl=False)
+    return aiohttp.ClientConnectorError(key, ConnectionRefusedError(111, "refused"))
+
+
+@pytest.mark.parametrize("error", [TimeoutError, _refused])
 async def test_wifi_repeater_found_later(
-    hass: HomeAssistant, mock_device, config_entry
+    hass: HomeAssistant, mock_device, config_entry, error
 ) -> None:
-    """No clear answer at setup (the web app is busy): asked again later, then shown."""
+    """No clear answer at setup (the web app is busy, or restarting so port 80
+    refuses): asked again later, then shown."""
     mock_device.repeater_conf = "ssid=Garden\npass=secret123\n"
-    mock_device.http_error = TimeoutError()
+    mock_device.http_error = error()
     config_entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
@@ -1028,6 +1038,39 @@ async def test_wifi_repeater_found_later(
     async_fire_time_changed_exact(hass, dt_util.utcnow() + timedelta(seconds=301))
     await hass.async_block_till_done()
     assert hass.states.get("switch.garten_wi_fi_repeater").state == "on"
+
+
+async def test_wifi_repeater_retry_stops_on_unload(
+    hass: HomeAssistant, mock_device, config_entry
+) -> None:
+    """Unloaded while the retry probe runs: no new retry, no reload."""
+    mock_device.http_error = TimeoutError()
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def slow_probe(*args, **kwargs):
+        started.set()
+        await release.wait()
+        raise TimeoutError
+
+    mock_device.http_error = None
+    mock_device.repeater_conf = "ssid=Garden\npass=secret123\n"
+    with patch(
+        "custom_components.icsee_ptz.wifi_repeater.WifiRepeaterCoordinator._request",
+        slow_probe,
+    ):
+        async_fire_time_changed_exact(hass, dt_util.utcnow() + timedelta(seconds=301))
+        await started.wait()
+        assert await hass.config_entries.async_unload(config_entry.entry_id)
+        release.set()
+        await hass.async_block_till_done()
+    requests = len(mock_device.http_requests)
+    async_fire_time_changed_exact(hass, dt_util.utcnow() + timedelta(seconds=700))
+    await hass.async_block_till_done()
+    assert len(mock_device.http_requests) == requests
+    assert hass.states.get("switch.garten_wi_fi_repeater") is None
 
 
 async def test_wifi_repeater(hass: HomeAssistant, mock_device, config_entry) -> None:

@@ -61,8 +61,8 @@ def format_conf(changes: dict[str, str]) -> str:
 
 
 def is_enabled(conf: dict[str, str]) -> bool:
-    """A missing "enabled" key means enabled."""
-    return conf.get(KEY_ENABLED, "1").strip() != "0"
+    """As repeaterd reads it: on unless "enabled" is exactly 0 (missing means on)."""
+    return conf.get(KEY_ENABLED, "1") != "0"
 
 
 class WifiRepeaterCoordinator(DataUpdateCoordinator[dict[str, str]]):
@@ -97,13 +97,10 @@ class WifiRepeaterCoordinator(DataUpdateCoordinator[dict[str, str]]):
 
     async def async_probe(self) -> bool | None:
         """Does the camera have the add-on? True (with the first data set) or False;
-        None when the web app did not answer clearly (busy, starting, timed out)."""
+        None when the web app did not answer clearly (refused while it restarts, busy,
+        timed out)."""
         try:
             status, text = await self._request("GET")
-        except aiohttp.ClientConnectorError as err:
-            _LOGGER.debug("%s: Wi-Fi repeater add-on: %s", self.name, err)
-            # refused: nothing listens on the port, so no web app; else: unknown
-            return False if isinstance(err.os_error, ConnectionRefusedError) else None
         except (aiohttp.ClientError, TimeoutError, OSError) as err:
             _LOGGER.debug("%s: Wi-Fi repeater add-on unknown: %s", self.name, err)
             return None
@@ -120,10 +117,13 @@ class WifiRepeaterCoordinator(DataUpdateCoordinator[dict[str, str]]):
         """Asks again every few minutes until the answer is clear; once the add-on is
         found, reloads the entry so its entities appear. Returns the cancel function."""
         cancel: CALLBACK_TYPE
+        stopped = False
 
         async def again(_now: datetime) -> None:
             nonlocal cancel
             found = await self.async_probe()
+            if stopped:  # the entry unloaded during the probe
+                return
             if found is None:
                 cancel = async_call_later(self.hass, PROBE_AGAIN, again)
             elif found:
@@ -131,8 +131,13 @@ class WifiRepeaterCoordinator(DataUpdateCoordinator[dict[str, str]]):
                     self.config_entry.entry_id
                 )
 
+        def stop() -> None:
+            nonlocal stopped
+            stopped = True
+            cancel()
+
         cancel = async_call_later(self.hass, PROBE_AGAIN, again)
-        return lambda: cancel()
+        return stop
 
     async def _async_update_data(self) -> dict[str, str]:
         try:
