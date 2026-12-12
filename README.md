@@ -25,8 +25,8 @@ If you have one of these cameras, [`fw-addons/`](fw-addons) has add-ons for its 
 | G4-WR | Goke GK7202V300 |
 
 The add-ons include a root shell (telnet), RTSP, ONVIF, MQTT events, a web app, a higher frame rate, the full sensor
-view, digital zoom, faster Wi-Fi reconnection and a Wi-Fi repeater. You pick the ones you want; one script builds the image and another
-flashes it over the network, with the camera's own upgrade path. This integration works with or without them.
+view, digital zoom, faster Wi-Fi reconnection and a Wi-Fi repeater. You pick the ones you want; one script builds the
+image and another flashes it over the network, with the camera's own upgrade path. This integration works with or without them.
 
 A wrong flash can brick a camera, so read [the add-ons README](fw-addons/README.md) first.
 [`recovery-u-boot/`](recovery-u-boot) is how I brought an X2C-WR back over its serial port.

@@ -185,7 +185,7 @@ function Repeater() {
   const [ssid, setSsid] = createSignal(""), [pass, setPass] = createSignal("");
   const [busy, setBusy] = createSignal(false), [msg, setMsg] = createSignal({ t: "", bad: false });
   const req = async (body?: string): Promise<Record<string, string>> => {
-    // the server accepts only admin; the hash is the one the page keeps after login
+    // admin with the password hash the page keeps after login (the only login the server takes)
     const r = await fetch(wsUrl().replace(/^ws/, "http") + "addon/wifi-repeater", { method: body ? "PUT" : "GET", body,
       headers: { Authorization: "Basic " + btoa("admin:" + (auth()?.h ?? "")) } });
     if (!r.ok) throw new Error(r.status == 401 ? "Refused: needs the admin login" : `Failed (HTTP ${r.status})`);

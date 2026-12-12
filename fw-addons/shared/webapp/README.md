@@ -85,10 +85,10 @@ What it does:
   to. On the XM530 cameras the `Auth` field of `NetWork.Wifi` is binary junk with raw control characters, which
   `JSON.parse` refuses; the DVRIP client drops control characters from every reply before parsing.
   `DeviceRunTime` is Sofia's total run time in minutes over all boots, not the time since the last boot.
-- Wi-Fi repeater (Device tab), only when the firmware has the `wifi-repeater` add-on (`GET /addon/wifi-repeater`
-  answers 200): on/off, network name and password (8 to 63 characters, same eye button as the login), through
-  `wsdvrip`'s add-on settings API (`GET`/`PUT /addon/NAME`, see the top of `wsdvrip.c`) with the admin password
-  hash the page keeps; the camera applies changes within 5 s.
+- Wi-Fi repeater (Device tab), only for the admin login and when the firmware has the `wifi-repeater` add-on
+  (`GET /addon/wifi-repeater` answers 200): on/off, network name (up to 32 bytes) and password (8 to 63 bytes, same
+  eye button as the login), through `wsdvrip`'s add-on settings API (`GET`/`PUT /addon/NAME`, see the top of
+  `wsdvrip.c`) with the admin password hash the page keeps; the camera applies changes within 5 s.
 - Configuration backup (Device tab), with plain DVRIP config commands, so it works across my cameras: Export reads
   each config group (`getconfig` of `General`, `Camera`, `AVEnc`, `NetWork`, ...: one request returns all the
   group's sections) and saves one JSON file with every section plus model, serial and firmware (108 sections,
@@ -98,7 +98,7 @@ What it does:
   user sections" is ticked (with a warning). A file from another model gets a warning.
 
 No images (the icons are inline SVG), no fonts. Solid.js, bundled by Vite into ONE self-contained `index.htm`:
-66 KB raw (67,777 bytes), 26 KB gzip. `digital-ptz.ts` is minified and trimmed into the same file.
+66 KB raw (67,638 bytes), 26 KB gzip. `digital-ptz.ts` is minified and trimmed into the same file.
 
 ## Files
 

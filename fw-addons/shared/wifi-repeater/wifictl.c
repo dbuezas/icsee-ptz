@@ -4,9 +4,9 @@
 //                             extensions (the R80X30-PQ: repeaterd then asks iw)
 //   wifictl stations SOCKET   the MAC of each client associated with hostapd, one per line, from hostapd's
 //                             control socket (STA-FIRST / STA-NEXT)
-//   wifictl garp IFACE IP...  announce on IFACE that each IP is at IFACE's MAC (gratuitous ARPs). When a client joins
-//                             the access point, repeaterd announces the client's IP on the home side and the home
-//                             hosts' IPs on the access point side, so both sides update their caches at once
+//   wifictl garp IFACE IP...  announce on IFACE that each IP is at IFACE's MAC (gratuitous ARPs). When a client
+//                             joins the access point, repeaterd announces the client's IP on the home side and the
+//                             home hosts' IPs on the access point side, so both sides update their caches at once
 //                             instead of sending to MACs that are no longer reachable that way for a minute or more.
 //                             (busybox arping will not send for an address the camera does not own.)
 #include <arpa/inet.h>
@@ -76,12 +76,13 @@ static int garp(const char *ifn, int n, char **ips) {
     if (ioctl(s, SIOCGIFINDEX, &r) < 0) return 1;
     int ix = r.ifr_ifindex;
     memset(f, 0xff, 6);                                     // to: broadcast
-    memcpy(f + 6, mac, 6);                                  // from: our MAC
+    memcpy(f + 6, mac, 6);                                  // from: IFACE's MAC
     f[12] = 0x08; f[13] = 0x06;                             // ARP
     f[14] = 0; f[15] = 1; f[16] = 0x08; f[17] = 0; f[18] = 6; f[19] = 4;  // Ethernet / IPv4
     f[20] = 0; f[21] = 1;                                   // request (the form every stack accepts)
-    memcpy(f + 22, mac, 6);                                 // sender MAC: ours
-    struct sockaddr_ll to = {.sll_family = AF_PACKET, .sll_protocol = htons(ETH_P_ARP), .sll_ifindex = ix, .sll_halen = 6};
+    memcpy(f + 22, mac, 6);                                 // sender MAC: IFACE's
+    struct sockaddr_ll to = {.sll_family = AF_PACKET, .sll_protocol = htons(ETH_P_ARP), .sll_ifindex = ix,
+                             .sll_halen = 6};
     memset(to.sll_addr, 0xff, 6);
     int ret = 0;
     for (int k = 0; k < n; k++) {

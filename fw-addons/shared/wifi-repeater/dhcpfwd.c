@@ -3,7 +3,7 @@
 //
 // - A client's request (BOOTREQUEST) that arrives on AP_IF gets giaddr = the camera's address on AP_IF (the same
 //   as its home address) and goes unicast to SERVER:67. The router then hands out an address of the home network.
-// - The server's reply (BOOTREPLY) comes back to us on port 67; it goes out of AP_IF as a broadcast to port 68,
+// - The server's reply (BOOTREPLY) comes back on port 67; it goes out of AP_IF as a broadcast to port 68,
 //   since the client has no address yet.
 // Requests seen on the home side are other devices' own business and are ignored.
 #define _GNU_SOURCE

@@ -5,8 +5,8 @@
 # router through dhcpfwd, and the camera routes and proxy-ARPs for them, so they are on the home network.
 #
 # One reconcile() every 5 s compares what is wanted with what runs, and changes only what differs:
-# - wanted: the access point is on when the config file has an ssid and a pass and no enabled=0 (the web app and
-#   Home Assistant change that file through wsdvrip's /addon/wifi-repeater), the camera is on its Wi-Fi (it has an
+# - wanted: the access point is on when the config file has an ssid and a pass and no enabled=0 (the camera's web
+#   server serves it at /addon/wifi-repeater, for the web app and Home Assistant), the camera is on its Wi-Fi (it has an
 #   address, a gateway and a channel), and the memory guard is not in its back-off;
 # - running: hostapd (on STA's channel), the AP address, forwarding and proxy ARP, dhcpfwd, mdnsrelay (".local"
 #   names), and one /32 route per client that is associated now (hostapd's list) and in the ARP table. A client
@@ -14,9 +14,9 @@
 # The memory guard turns the access point off for 10 min when free memory (MemFree + Cached) stays under guard_kb
 # (default 2500) for 15 s, or the kernel's unreclaimable memory grows by more than 1 MB while it is on.
 #
-# It forks little: `wifictl stations` every 5 s, `ifconfig` and `wifictl freq` (or `iw`) every 30 s, and `route` or a daemon
-# only on a change. On the X2C-WR, with about 1 MB free, a monitor that forked every 2 s crashed the camera.
-# The firmware has no wc, tail, cmp, head or tr: shell built-ins only.
+# It forks little: `wifictl stations` every 5 s, `ifconfig` and `wifictl freq` (or `iw`) every 30 s, and `route` or
+# a daemon only on a change. On the X2C-WR, with about 1 MB free, a monitor that forked every 2 s crashed the camera.
+# The firmware has no wc, tail, cmp, head or tr, so files are parsed with shell built-ins.
 CONF=${REPEATER_CONF:-/mnt/mtd/repeater.conf}
 BIN=${REPEATER_BIN:-/usr/bin}   # mdnsrelay, dhcpfwd, wifictl; both overridable, to test from RAM before flashing
 AP=${REPEATER_AP:-p2p0}         # the radio's spare interface (the CareCam's is wlan1)
@@ -61,7 +61,8 @@ read_link() {
   for w in $(ifconfig $STA 2>/dev/null); do case "$w" in addr:*.*.*.*) MYIP=${w#addr:} ;; esac; done
   # the wireless-extensions ioctl where the kernel has it (X2C-WR, G4-WR), else iw (the R80X30-PQ's kernel has no
   # wireless extensions, but its firmware has iw)
-  f=$($BIN/wifictl freq $STA) || f=$(iw dev $STA link 2>/dev/null | while read -r a b _; do [ "$a" = freq: ] && echo $b; done)
+  f=$($BIN/wifictl freq $STA) ||
+    f=$(iw dev $STA link 2>/dev/null | while read -r a b _; do [ "$a" = freq: ] && echo $b; done)
   case "$f" in 2484) CHAN=14 ;; 24[1-7]?) CHAN=$(( (f - 2407) / 5 )) ;; esac
 }
 
@@ -84,7 +85,8 @@ guard() {  # 0 = memory is fine
 }
 
 wanted() {
-  [ "$ENABLED" != 0 ] && [ -n "$SSID" ] && [ ${#PASS} -ge 8 ] && [ -n "$MYIP" ] && [ -n "$GW" ] && [ -n "$CHAN" ] && guard
+  [ "$ENABLED" != 0 ] && [ -n "$SSID" ] && [ ${#PASS} -ge 8 ] &&
+    [ -n "$MYIP" ] && [ -n "$GW" ] && [ -n "$CHAN" ] && guard
 }
 
 # ---- what runs ------------------------------------------------------------------------------------------------
@@ -128,11 +130,15 @@ sync_routes() {
   for ip in $want; do
     case "$have" in *" $ip "*) continue ;; esac
     # gratuitous ARPs: the home network learns that the client is here now, and the client that the home hosts
-    # are behind us; both may still hold MACs that are no longer reachable that way
+    # are behind the camera; both may still hold MACs that are no longer reachable that way
     route add -host $ip dev $AP && $BIN/wifictl garp $STA $ip && log "client $ip: route added, announced"
-    $BIN/wifictl garp $AP $(while read -r h _ fl _ _ dev; do [ "$dev" = "$STA" ] && [ "$fl" != 0x0 ] && echo $h; done < /proc/net/arp)
+    $BIN/wifictl garp $AP $(while read -r h _ fl _ _ dev; do
+      [ "$dev" = "$STA" ] && [ "$fl" != 0x0 ] && echo $h
+    done < /proc/net/arp)
   done
-  for ip in $have; do case "$want" in *" $ip "*) ;; *) route del -host $ip dev $AP && log "client $ip: left, route removed" ;; esac; done
+  for ip in $have; do
+    case "$want" in *" $ip "*) ;; *) route del -host $ip dev $AP && log "client $ip: left, route removed" ;; esac
+  done
 }
 
 up() {
@@ -150,7 +156,9 @@ up() {
   case " $* " in *" addr:$MYIP "*" UP "*) ;; *) ifconfig $AP $MYIP netmask 255.255.255.255 up ;; esac
   # arp_accept: a repeater behind this one (a chain) announces its clients with gratuitous ARPs; these create the
   # ARP entries that sync_routes turns into routes (by default Linux only updates entries it already has)
-  for f in ip_forward conf/$AP/proxy_arp conf/$STA/proxy_arp conf/$AP/arp_accept; do set_sysctl /proc/sys/net/ipv4/$f 1; done
+  for f in ip_forward conf/$AP/proxy_arp conf/$STA/proxy_arp conf/$AP/arp_accept; do
+    set_sysctl /proc/sys/net/ipv4/$f 1
+  done
   relay_to=${DHCP:-$GW}
   if ! alive $RUN/dhcpfwd.pid || [ "$(cat $RUN/dhcpfwd.to 2>/dev/null)" != "$relay_to" ]; then
     alive $RUN/dhcpfwd.pid && kill "$(cat $RUN/dhcpfwd.pid)"
@@ -168,7 +176,9 @@ down() {
   for p in mdnsrelay dhcpfwd hostapd; do alive $RUN/$p.pid && kill "$(cat $RUN/$p.pid)"; rm -f $RUN/$p.pid; done
   for ip in $(ap_routes); do route del -host $ip dev $AP; done
   set_sysctl /proc/sys/net/ipv4/ip_forward 0
-  for f in /proc/sys/net/ipv4/conf/*/proxy_arp /proc/sys/net/ipv4/conf/$AP/arp_accept; do [ -f $f ] && set_sysctl $f 0; done
+  for f in /proc/sys/net/ipv4/conf/*/proxy_arp /proc/sys/net/ipv4/conf/$AP/arp_accept; do
+    [ -f $f ] && set_sysctl $f 0
+  done
   set -- $(ifconfig $AP 2>/dev/null)
   case " $* " in *" UP "*) ifconfig $AP 0.0.0.0 down ;; esac
   SLAB0=

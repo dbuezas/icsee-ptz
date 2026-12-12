@@ -105,6 +105,8 @@ class VideoNameText(ICSeeConfigEntity, TextEntity):
 class WifiRepeaterText(WifiRepeaterEntity, TextEntity):
     """One key of the Wi-Fi repeater add-on config."""
 
+    _attr_entity_category = EntityCategory.CONFIG
+
     @property
     def native_value(self) -> str | None:
         return self.coordinator.data.get(self.key)
@@ -142,7 +144,6 @@ class WifiRepeaterPasswordText(WifiRepeaterText):
 
     key = KEY_PASS
     _attr_translation_key = "wifi_repeater_password"
-    _attr_entity_category = EntityCategory.CONFIG
     _attr_mode = TextMode.PASSWORD
     _attr_native_min = 8
     _attr_native_max = 63

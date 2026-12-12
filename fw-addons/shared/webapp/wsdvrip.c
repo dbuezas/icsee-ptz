@@ -265,20 +265,18 @@ static void addon(struct conn *k, char *req, int put, char *body, size_t blen)
 	reply(k, "200 OK", out, o - out);
 }
 
-/* 1 = the request is not complete yet (a body still to come) */
-static int http(struct conn *k)
+static void http(struct conn *k)
 {
 	char *req = (char *)k->in, *key = strstr(req, "Sec-WebSocket-Key:");
 	int put = !strncmp(req, "PUT /addon/", 11);
 	if (put || !strncmp(req, "GET /addon/", 11)) {
 		char *end = strstr(req, "\r\n\r\n") + 4, *cl = strcasestr(req, "\r\nContent-Length:");
 		size_t blen = cl && cl < end ? strtoul(cl + 17, NULL, 10) : 0;
-		if (blen > 2048) { reply(k, "413 Too Large", 0, 0); drop(k); return 0; }
-		if ((size_t)(k->n - (end - req)) < blen) return 1;
+		if (blen > 2048) { reply(k, "413 Too Large", 0, 0); return drop(k); }
+		if ((size_t)(k->n - (end - req)) < blen) return; /* the body is not all here yet */
 		end[-2] = 0; /* the headers end here; the body follows */
 		addon(k, req, put, end, blen);
-		drop(k);
-		return 0;
+		return drop(k);
 	}
 	if (!key) { /* plain GET: the page, or 404 */
 		int f = page ? open(page, O_RDONLY) : -1;
@@ -296,13 +294,13 @@ static int http(struct conn *k)
 			while ((r = read(f, b, BUF)) > 0 && !sendall(k->c, b, r));
 		}
 		if (f >= 0) close(f);
-		{ drop(k); return 0; }
+		return drop(k);
 	}
 	key += 18;
 	while (*key == ' ') key++;
 	char cat[96], acc[32];
 	int kl = strcspn(key, "\r\n");
-	if (kl > 40) { drop(k); return 0; }
+	if (kl > 40) return drop(k);
 	memcpy(cat, key, kl);
 	memcpy(cat + kl, "258EAFA5-E914-47DA-95CA-C5AB0DC85B11", 36);
 	unsigned char dg[20];
@@ -313,14 +311,13 @@ static int http(struct conn *k)
 	k->u = socket(AF_INET, SOCK_STREAM, 0);
 	if (k->u < 0 || connect(k->u, (struct sockaddr *)&a, sizeof a)) {
 		sendall(k->c, "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n", 47);
-		{ drop(k); return 0; }
+		return drop(k);
 	}
 	char r[160], *e = stpcpy(r, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
 	                         "Sec-WebSocket-Accept: ");
 	e = stpcpy(stpcpy(e, acc), "\r\n\r\n");
-	if (sendall(k->c, r, e - r)) { drop(k); return 0; }
+	if (sendall(k->c, r, e - r)) return drop(k);
 	k->ws = 1; k->n = 0;
-	return 0;
 }
 
 /* parse whole frames in k->in; payloads go to DVRIP */
@@ -389,7 +386,7 @@ int main(int argc, char **argv)
 				k->n += r;
 				if (!k->ws) {
 					k->in[k->n] = 0;
-					if (strstr((char *)k->in, "\r\n\r\n")) http(k); /* returns 1 while a PUT body is still coming */
+					if (strstr((char *)k->in, "\r\n\r\n")) http(k); /* again on more data while a PUT body is incomplete */
 					else if (k->n >= BUF - 1) drop(k);
 				} else if (wsin(k)) drop(k);
 			}

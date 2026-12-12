@@ -167,9 +167,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ICSeeConfigEntry) -> boo
         device.close()
         raise
     repeater: WifiRepeaterCoordinator | None = None
-    if (
-        entry.data[CONF_USERNAME] == "admin"
-    ):  # the add-on's API takes only admin's login
+    # the add-on's API takes only admin's login
+    if entry.data[CONF_USERNAME] == "admin":
         repeater = WifiRepeaterCoordinator(
             hass, entry, entry.data[CONF_HOST], entry.data[CONF_PASSWORD]
         )

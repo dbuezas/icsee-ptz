@@ -10,8 +10,8 @@
 // choice is made by interface index, never by address:
 // - socket `s` on port 5353 joins the group on each interface and learns the arrival interface (IP_PKTINFO);
 // - a packet that came in on one interface is sent out of the other one (IP_MULTICAST_IF with ip_mreqn.ifindex);
-// - packets whose source is one of the camera's own addresses are dropped: they are the camera's own or ours,
-//   which stops loops. Multicast loopback is off for the same reason.
+// - packets whose source is one of the camera's own addresses are dropped: they are the camera's own or relayed
+//   ones, which stops loops. Multicast loopback is off for the same reason.
 //
 // Legacy queries (RFC 6762 6.7): a plain DNS resolver (Android's, for "homeassistant.local") asks from a random
 // port and takes only a unicast answer to that port, with its query ID. Relayed from port 5353, such a query
@@ -19,8 +19,8 @@
 // (its own random port): responders then answer it unicast to `q`, and that answer goes back unicast to the
 // asker, from port 5353. A table of recent legacy queries (ID, asker) links the two.
 //
-// A unicast answer that reaches `s` (a responder answering the "QU" bit to us) is sent on as multicast to the other
-// side, since the original asker is not known.
+// A unicast answer that reaches `s` (a responder answering the "QU" bit to the camera) is sent on as multicast to
+// the other side, since the original asker is not known.
 // Debug: while /var/run/repeater/mdns.debug exists, one line per packet goes to /var/run/repeater/mdns.log.
 #define _GNU_SOURCE
 #include <arpa/inet.h>
@@ -126,7 +126,7 @@ int main(int argc, char **argv) {
     int s = mcast_socket(PORT), q = mcast_socket(0);
     struct sockaddr_in grp = {.sin_family = AF_INET, .sin_port = htons(PORT)};
     inet_aton(GROUP, &grp.sin_addr);
-    struct { unsigned short id; struct sockaddr_in asker; int ix; time_t t; } leg[NLEG] = {0};
+    struct { unsigned short id; struct sockaddr_in asker; time_t t; } leg[NLEG] = {0};
     int nleg = 0;
     int joined[2] = {0, 0};
     time_t next_join = 0;
@@ -158,7 +158,7 @@ int main(int argc, char **argv) {
         int in_ix;
         ssize_t n;
         if (FD_ISSET(q, &rd) && (n = recv_ix(q, buf, sizeof buf, &from, &in_ix)) >= 12) {
-            // a unicast answer to a legacy query we relayed: back to its asker, from port 5353
+            // a unicast answer to a relayed legacy query: back to its asker, from port 5353
             unsigned short id = buf[0] << 8 | buf[1];
             for (int k = 0; k < NLEG; k++)
                 if (leg[k].t && now - leg[k].t < 10 && leg[k].id == id) {
@@ -176,7 +176,6 @@ int main(int argc, char **argv) {
             // legacy query: remember the asker, relay it from q so the answer comes back unicast to q
             leg[nleg].id = buf[0] << 8 | buf[1];
             leg[nleg].asker = from;
-            leg[nleg].ix = in_ix;
             leg[nleg].t = now;
             nleg = (nleg + 1) % NLEG;
             dbg("legacy-query", in_ix, &from, n);

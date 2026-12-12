@@ -5,8 +5,8 @@ are on the **same network** as everything else: they get their address from the 
 other devices reach them and they reach everything, and `.local` names (`homeassistant.local`) work.
 
 I use it to bring Wi-Fi to a spot the router does not reach but a camera does. On the X2C-WR: a phone and a
-CareCam on it at once, web browsing, YouTube, Home Assistant, and live video from both cameras through it, about
-11 Mbit/s at best (one radio takes turns between the two networks).
+CareCam on it at once, web browsing, YouTube, Home Assistant, and live video from both cameras through it, a few
+Mbit/s (see [Tested](#tested); one radio takes turns between the two networks).
 
 ## Setup
 
@@ -18,7 +18,7 @@ reflashes:
 
 ```sh
 cat > /mnt/mtd/repeater.conf <<'EOF'
-ssid=Garden-Wi-Fi
+ssid=Camera-Wi-Fi
 pass=a-long-password
 EOF
 chmod 600 /mnt/mtd/repeater.conf
@@ -111,4 +111,5 @@ grows by more than 1 MB while it is on. It then turns back on by itself.
 ./build.sh FIRMWARE.bin telnet wifi-repeater [other add-ons]
 ```
 
-`install.sh` builds `mdnsrelay` and adds `/usr/bin/repeaterd &` to the boot script.
+`install.sh` stops if the firmware has no `hostapd`, builds `mdnsrelay`, `dhcpfwd` and `wifictl`, installs
+`repeaterd` and adds `/usr/bin/repeaterd &` to the boot script.

@@ -980,11 +980,13 @@ async def test_rtsp_recordings_get_sound_through_go2rtc(
 
 
 def test_wifi_repeater_conf() -> None:
-    conf = parse_conf("ssid=Garden\npass=a=b c\n\n# note\nenabled=0\r\n")
-    assert conf == {"ssid": "Garden", "pass": "a=b c", "enabled": "0"}
+    conf = parse_conf("ssid=Cam-Net\npass=a=b c\n\n# note\nenabled=0\r\n")
+    assert conf == {"ssid": "Cam-Net", "pass": "a=b c", "enabled": "0"}
     assert not is_enabled(conf)
-    assert is_enabled({"ssid": "Garden"})  # missing = enabled
-    assert format_conf({"ssid": "Garden", "enabled": "1"}) == "ssid=Garden\nenabled=1\n"
+    assert is_enabled({"ssid": "Cam-Net"})  # missing = enabled
+    assert (
+        format_conf({"ssid": "Cam-Net", "enabled": "1"}) == "ssid=Cam-Net\nenabled=1\n"
+    )
     with pytest.raises(ValueError):
         format_conf({"ssid": "a\nenabled=0"})
 
@@ -1000,7 +1002,7 @@ async def test_wifi_repeater_not_for_other_users(
     hass: HomeAssistant, mock_device, config_entry
 ) -> None:
     """The add-on's API takes only admin's login: another user would fail as admin."""
-    mock_device.repeater_conf = "ssid=Garden\npass=secret123\n"
+    mock_device.repeater_conf = "ssid=Cam-Net\npass=secret123\n"
     config_entry = MockConfigEntry(
         domain=config_entry.domain,
         title=config_entry.title,
@@ -1027,7 +1029,7 @@ async def test_wifi_repeater_found_later(
 ) -> None:
     """No clear answer at setup (the web app is busy, or restarting so port 80
     refuses): asked again later, then shown."""
-    mock_device.repeater_conf = "ssid=Garden\npass=secret123\n"
+    mock_device.repeater_conf = "ssid=Cam-Net\npass=secret123\n"
     mock_device.http_error = error()
     config_entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(config_entry.entry_id)
@@ -1056,7 +1058,7 @@ async def test_wifi_repeater_retry_stops_on_unload(
         raise TimeoutError
 
     mock_device.http_error = None
-    mock_device.repeater_conf = "ssid=Garden\npass=secret123\n"
+    mock_device.repeater_conf = "ssid=Cam-Net\npass=secret123\n"
     with patch(
         "custom_components.icsee_ptz.wifi_repeater.WifiRepeaterCoordinator._request",
         slow_probe,
@@ -1074,13 +1076,13 @@ async def test_wifi_repeater_retry_stops_on_unload(
 
 
 async def test_wifi_repeater(hass: HomeAssistant, mock_device, config_entry) -> None:
-    mock_device.repeater_conf = "ssid=Garden\npass=secret123\n"
+    mock_device.repeater_conf = "ssid=Cam-Net\npass=secret123\n"
     config_entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
 
     assert hass.states.get("switch.garten_wi_fi_repeater").state == "on"
-    assert hass.states.get("text.garten_wi_fi_repeater_name").state == "Garden"
+    assert hass.states.get("text.garten_wi_fi_repeater_name").state == "Cam-Net"
     # a mask, never the password (the state is recorded and every user sees it)
     assert hass.states.get("text.garten_wi_fi_repeater_password").state == "********"
     requests = len(mock_device.http_requests)
@@ -1111,11 +1113,11 @@ async def test_wifi_repeater(hass: HomeAssistant, mock_device, config_entry) -> 
     await hass.services.async_call(
         "text",
         "set_value",
-        {"entity_id": "text.garten_wi_fi_repeater_name", "value": "Roof"},
+        {"entity_id": "text.garten_wi_fi_repeater_name", "value": "Cam-Net-2"},
         blocking=True,
     )
-    assert mock_device.repeater_conf == "pass=secret123=\nenabled=0\nssid=Roof\n"
-    assert hass.states.get("text.garten_wi_fi_repeater_name").state == "Roof"
+    assert mock_device.repeater_conf == "pass=secret123=\nenabled=0\nssid=Cam-Net-2\n"
+    assert hass.states.get("text.garten_wi_fi_repeater_name").state == "Cam-Net-2"
 
     with pytest.raises(ValueError):  # checked by Home Assistant (characters)
         await hass.services.async_call(
