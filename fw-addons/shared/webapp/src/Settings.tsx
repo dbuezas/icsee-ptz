@@ -171,7 +171,7 @@ function Device() {
         <Button class="d" onClick={reboot}>Reboot</Button>
       </div>
       {/* the server takes only admin's login: another user's hash would count as a failed admin login in Sofia */}
-      <Show when={auth()?.u == "admin"}><Repeater /><LightsOnlyWhenWatched /></Show>
+      <Show when={auth()?.u == "admin"}><Repeater /><LightsOnlyWhenWatched /><LightPins /></Show>
       <Backup />
     </>
   );
@@ -206,7 +206,7 @@ function addonConf(name: string) {
         onChange={(e) => { const el = e.currentTarget; void put("enabled=" + (el.checked ? 1 : 0)).then(() => (el.checked = on())); }} />
     </Row>
   );
-  return { conf, loaded, busy, msg, setMsg, put, onSwitch };
+  return { conf, loaded, busy, msg, setMsg, put, onSwitch, reload: req };
 }
 
 // The wifi-repeater add-on. It applies changes within 5 s.
@@ -242,6 +242,37 @@ function LightsOnlyWhenWatched() {
       <Show when={msg().bad}><p class="err">{msg().t}</p></Show>
       <p class="dim">At night, the infrared and white lights stay off while no one watches the video and nothing is
         recorded to the SD card. They come on a few seconds after someone starts watching.</p>
+    </Show>
+  );
+}
+
+// The light pins panel (lights-only-when-watched add-on): sets the light pins by hand. lightsd runs the command
+// within 0.1 s and writes the pins' state back, so the panel reads the file again shortly after.
+function LightPins() {
+  const { conf, busy, msg, put, reload } = addonConf("light-pins");
+  const send = async (cmd: string) => {
+    await put(`cmd=${cmd}\n`);
+    await new Promise((r) => setTimeout(r, cmd.startsWith("cut") ? 600 : 300));
+    await reload().catch(() => {});
+  };
+  const b = (label: string, cmd: string) => <button disabled={busy()} onClick={() => void send(cmd)}>{label}</button>;
+  const state = (s?: string) => <span class="dim">{s == "held" ? "off (no one watching)" : s}</span>;
+  return (
+    <Show when={conf()?.ir_pin || conf()?.white_pin || conf()?.cut_pins}>
+      <h3>Light pins</h3>
+      <Show when={conf()?.ir_pin}>
+        <Row label={`Infrared LEDs (GPIO ${conf()?.ir_pin})`}><span>{b("On", "ir_on")} {b("Off", "ir_off")} {state(conf()?.ir)}</span></Row>
+      </Show>
+      <Show when={conf()?.white_pin}>
+        <Row label={`White LED (GPIO ${conf()?.white_pin})`}><span>{b("On", "white_on")} {b("Off", "white_off")} {state(conf()?.white)}</span></Row>
+      </Show>
+      <Show when={conf()?.cut_pins}>
+        <Row label={`IR-cut filter (GPIO ${conf()?.cut_pins})`}><span>{b("Night (out)", "cut_night")} {b("Day (in)", "cut_day")} {state(conf()?.cut)}</span></Row>
+      </Show>
+      <div class="row"><button disabled={busy()} onClick={() => void reload().catch(() => {})}>Refresh</button>
+        <Show when={msg().bad}><span class="err">{msg().t}</span></Show></div>
+      <p class="dim">Sets the lights by hand, whatever the day/night mode. The camera changes them again at its next
+        day/night switch or mode change. While no one watches, lights-only-when-watched keeps the infrared off.</p>
     </Show>
   );
 }

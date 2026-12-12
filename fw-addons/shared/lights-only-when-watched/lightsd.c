@@ -21,6 +21,12 @@
  * becomes an input, so the light goes off) and gives it back (an output again, with the value the main program last
  * wrote). Checked every 100 ms, so a light the main program turns on while the camera is not watched is off again
  * within 0.1 s. When Sofia ends, lightsd gives the pins back and exits, and app.sh goes on.
+ *
+ * The light pins panel (web app, Device tab): on a board in gpio.h's table, lightsd keeps PANEL (in RAM) holding the
+ * state of the infrared LEDs, the white LED and the last IR-cut pulse. The web app writes one command into it
+ * (cmd=ir_on, ir_off, white_on, white_off, cut_night, cut_day) through wsdvrip's /addon/light-pins; lightsd runs it
+ * within 0.1 s and writes the state again, without the command. This sets the pins by hand, whatever the day/night
+ * mode: the camera's own logic changes them again at its next day/night switch or mode change.
  */
 #include <fcntl.h>
 #include <signal.h>
@@ -38,6 +44,9 @@
 #define CONF "/mnt/mtd/lights-only-when-watched.conf"
 #define FIRST "First Monitor Video" /* Sofia: the first viewer started */
 #define NONE "None Monitor Video"   /* Sofia: the last viewer left */
+#ifndef PANEL
+#define PANEL "/var/run/light-pins"
+#endif
 
 /* ---- reading /proc ------------------------------------------------------------------------------------------- */
 static int slurp(const char *path, char *buf, int size)
@@ -179,6 +188,71 @@ static void pins_learn(double t)
 	ready = 1;
 }
 
+/* ---- the light pins panel (see the top comment) ---------------------------------------------------------------- */
+static const char *pin_state(int n, unsigned on)
+{
+	static char hex[2][12];
+	static int k;
+	unsigned v = reg(n);
+	if (taken(n))
+		return "held"; /* lightsd keeps it off: no one watches */
+	if (v == on)
+		return "on";
+	if (v == 0x400)
+		return "off";
+	k ^= 1;
+	snprintf(hex[k], sizeof hex[k], "0x%x", v);
+	return hex[k];
+}
+
+static void pulse(int n)
+{
+	set_reg(n, 0xC00);
+	usleep(200000);
+	set_reg(n, 0x400);
+}
+
+static void panel(const struct board *b)
+{
+	static char cut[8] = "-"; /* the last pulse from the panel */
+	char buf[512], out[256], *o = out;
+	if (b->ir < 0 && b->white < 0 && b->cut_night < 0)
+		return;
+	int n = slurp(PANEL, buf, sizeof buf);
+	char *cmd = n > 0 ? strstr(buf, "cmd=") : 0;
+	if (cmd && (cmd == buf || cmd[-1] == '\n')) {
+		cmd += 4;
+		cmd[strcspn(cmd, "\r\n")] = 0;
+		if (b->ir >= 0 && !strcmp(cmd, "ir_on"))
+			set_reg(b->ir, 0xC00);
+		else if (b->ir >= 0 && !strcmp(cmd, "ir_off"))
+			set_reg(b->ir, 0x400);
+		else if (b->white >= 0 && !strcmp(cmd, "white_on"))
+			set_reg(b->white, b->white_on);
+		else if (b->white >= 0 && !strcmp(cmd, "white_off"))
+			set_reg(b->white, 0x400);
+		else if (b->cut_night >= 0 && !strcmp(cmd, "cut_night"))
+			pulse(b->cut_night), strcpy(cut, "night");
+		else if (b->cut_day >= 0 && !strcmp(cmd, "cut_day"))
+			pulse(b->cut_day), strcpy(cut, "day");
+	}
+	if (b->ir >= 0)
+		o += sprintf(o, "ir_pin=%d\nir=%s\n", b->ir, pin_state(b->ir, 0xC00));
+	if (b->white >= 0)
+		o += sprintf(o, "white_pin=%d\nwhite=%s\n", b->white, pin_state(b->white, b->white_on));
+	if (b->cut_night >= 0)
+		o += sprintf(o, "cut_pins=%d,%d\ncut=%s\n", b->cut_night, b->cut_day, cut);
+	if (n == o - out && !strcmp(buf, out))
+		return; /* the file already says it */
+	int fd = open(PANEL ".new", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	if (fd < 0)
+		return;
+	int ok = write(fd, out, o - out) == o - out;
+	close(fd);
+	if (ok)
+		rename(PANEL ".new", PANEL);
+}
+
 static volatile int stop;
 static void on_term(int sig)
 {
@@ -280,6 +354,7 @@ int main(int argc, char **argv)
 	unsigned long last_sd = sd_written();
 	double busy_until = 0, next = now();
 	struct conf c = read_conf(conf_path);
+	const struct board *b = &none;
 	int status = 0;
 	for (unsigned tick = 0; !stop;) {
 		double t = now();
@@ -294,9 +369,11 @@ int main(int argc, char **argv)
 			last_sd = w;
 			if (tick++ % 10 == 0) { /* at boot /mnt/custom may not be mounted yet: the board is looked up every time */
 				c = read_conf(conf_path);
-				pins_set(*c.pins ? c.pins : board_pins());
+				b = board();
+				pins_set(*c.pins ? c.pins : b->pins);
 			}
 			pins_apply(c.enabled && t >= busy_until);
+			panel(b);
 			pins_learn(t);
 			next = t + 0.1;
 		}

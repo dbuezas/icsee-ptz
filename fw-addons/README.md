@@ -60,7 +60,7 @@ itself), 1 on failure.
 | [`digital-zoom`](xm530/digital-zoom/README.md) | X2C-WR | Live digital zoom up to 1.5x, done in the chip's scaler, driven by the PTZ zoom buttons of any app. |
 | [`wifi-repeater`](shared/wifi-repeater/README.md) | X2C-WR, R80X30-PQ, G4-WR | The camera repeats its Wi-Fi as a second network, on the same LAN: clients get home addresses, `.local` names work. |
 | [`full-frame-rate`](shared/full-frame-rate/README.md) | R80X30-PQ, X2C-WR, G4-WR | 25 fps instead of about 12. It picks the fix for the camera's chip: on the XM530 a second video buffer, so the main stream stops dropping every other frame; on the G4-WR the sensor at 25 fps, and a real 1080P main stream size. |
-| [`lights-only-when-watched`](shared/lights-only-when-watched/README.md) | X2C-WR | At night the infrared and white lights stay off while no one watches the video and nothing is recorded to the SD card. |
+| [`lights-only-when-watched`](shared/lights-only-when-watched/README.md) | X2C-WR, R80X30-PQ | At night the infrared and white lights stay off while no one watches the video and nothing is recorded to the SD card. |
 
 The XM530 add-ons were only tested on XM530 cameras. Most of them only speak DVRIP to the camera's main program, so
 they may work on the Goke too; `build.sh` refuses them there until someone tests them and moves them to `shared/`.

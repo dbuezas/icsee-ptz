@@ -10,6 +10,8 @@ cp "$WORK/lightsd" "$TREE/bin/lightsd"; chmod 755 "$TREE/bin/lightsd"
 # GET/PUT /addon/lights-only-when-watched
 mkdir -p "$TREE/share/addon-conf"
 echo /mnt/mtd/lights-only-when-watched.conf > "$TREE/share/addon-conf/lights-only-when-watched"
+# the light pins panel: GET/PUT /addon/light-pins, a file in RAM that lightsd answers (lightsd.c)
+echo /var/run/light-pins > "$TREE/share/addon-conf/light-pins"
 # lightsd starts Sofia on a pseudo-terminal, reads its output and passes it on unchanged to dvrHelper (lightsd.c)
 A="$TREE/bin/app.sh"
 [ "$(grep -cE '^/usr/bin/Sofia( |$)' "$A")" = 1 ] || { echo "ERROR: $A has no single /usr/bin/Sofia line"; exit 1; }

@@ -43,17 +43,36 @@ With the [`webapp`](../webapp/README.md) add-on, the web page's settings and the
 A missing file means the defaults. `lightsd` rereads the file every second, through the same `/addon/` API as
 the [`wifi-repeater`](../wifi-repeater/README.md#setup) add-on.
 
+## Light pins panel
+
+On a camera in the table below, the web page's *Device* tab also has a *Light pins* panel. It turns the infrared
+LEDs and the white LED on and off and moves the IR-cut filter by hand, whatever the day/night mode, and shows the
+pins' state. The camera changes them again at its next day/night switch or mode change, and while no one watches
+the add-on still keeps the infrared off.
+
+The panel talks to `lightsd` through `/var/run/light-pins` (in RAM, through `/addon/light-pins`): the page writes
+one command (`cmd=ir_on`, `ir_off`, `white_on`, `white_off`, `cut_night`, `cut_day`), `lightsd` runs it within
+0.1 s and writes the pins' state back without it.
+
 ## Cameras
 
 | Camera | Lights | Pins |
 |---|---|---|
-| X2C-WR | infrared | GPIO 86 |
-| G4-WR | infrared | not possible: the LEDs switch on by themselves, from their own light sensor |
+| X2C-WR | infrared | GPIO 86 (IR-cut filter: 164, 165) |
+| R80X30-PQ | infrared | GPIO 39 (IR-cut filter: 1, 2). The white LED (GPIO 41, PWM) is left as stock; the panel can switch it |
+| G4-WR | infrared | not supported |
 
-On the G4-WR no output pin changes when the infrared comes on (only an input, GPIO 57, the light sensor that App
-reads), its two PWM outputs do not drive the LEDs, colour mode (IR-cut filter in) leaves them on, and App has no code for
-an infrared LED, only for the IR-cut
-filter. So `build.sh` refuses the add-on for the Goke.
+On both XM530 cameras the camera's `isp` program writes the light pins, and only when day/night or the mode
+changes.
+
+On the R80X30-PQ, day/night mode 4 (colour with the white light) keeps a Sofia thread (`LedStateHelper`) busy:
+Sofia then takes almost all the CPU and the camera gets slow. Mode 5 (automatic, infrared) does not.
+
+On the G4-WR, with the camera in automatic mode, no output pin changes when the infrared comes on (only an input,
+GPIO 57, the light sensor that App reads), its two PWM outputs do not drive the LEDs, and colour mode (IR-cut
+filter in) leaves them on. App drives GPIO 16 as an infrared LED pin in some modes, but in automatic mode it holds
+it low, so the LEDs seem to follow the light sensor in hardware. That has not been tested further, and `build.sh`
+refuses the add-on for the Goke.
 
 The pins are in [`gpio.h`](gpio.h), per board (the `Hardware` name in `/mnt/custom/ProductDefinition`), or in
 `pins=` in the config file (for example `pins=86`), which wins. On a board with no known pins `lightsd` only keeps
