@@ -17,6 +17,8 @@ from .device import CannotConnect, CommandFailed
 from .entity import ICSeeConfigEntity, ICSeeConfigEntityDescription, config_entities
 from .wifi_repeater import KEY_PASS, KEY_SSID, WifiRepeaterEntity
 
+PASSWORD_MASK = "********"  # 8 characters: a valid value for the length check
+
 PARALLEL_UPDATES = 1
 
 # The app allows 32 ASCII characters, or 21 when there are other characters
@@ -108,6 +110,9 @@ class WifiRepeaterText(WifiRepeaterEntity, TextEntity):
         return self.coordinator.data.get(self.key)
 
     async def async_set_value(self, value: str) -> None:
+        await self._async_write(value)
+
+    async def _async_write(self, value: str) -> None:
         size = len(value.encode())  # the camera counts bytes
         if not self._attr_native_min <= size <= self._attr_native_max or any(
             c in value for c in "\r\n"
@@ -141,3 +146,13 @@ class WifiRepeaterPasswordText(WifiRepeaterText):
     _attr_mode = TextMode.PASSWORD
     _attr_native_min = 8
     _attr_native_max = 63
+
+    @property
+    def native_value(self) -> str | None:
+        """A mask, never the password: the state is in the recorder and visible to
+        every Home Assistant user (TextMode.PASSWORD only hides the input box)."""
+        return PASSWORD_MASK if self.coordinator.data.get(self.key) else None
+
+    async def async_set_value(self, value: str) -> None:
+        if value != PASSWORD_MASK:  # the mask sent back unchanged: keep the password
+            await self._async_write(value)

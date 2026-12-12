@@ -2,21 +2,24 @@
 
 GET /addon/wifi-repeater answers its config file (key=value lines); PUT with
 some key=value lines sets those keys and answers the whole new file. Both log in
-with HTTP Basic "admin:<sofia hash of the camera password>".
+with HTTP Basic "admin:<sofia hash of the camera password>", so only an entry
+that logs in as admin uses it. The web app serves it on port 80 (the firmware's
+default; a camera built with another WEBAPP_PORT gets no repeater entities).
 """
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 import logging
 
 import aiohttp
 
 from homeassistant.const import CONF_UNIQUE_ID
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
     DataUpdateCoordinator,
@@ -31,6 +34,7 @@ _LOGGER = logging.getLogger(__name__)
 HTTP_PORT = 80
 PATH = "/addon/wifi-repeater"
 POLL_INTERVAL = timedelta(seconds=60)
+PROBE_AGAIN = 300  # s, when the web app did not answer at setup
 TIMEOUT = aiohttp.ClientTimeout(total=5)
 
 KEY_ENABLED = "enabled"
@@ -91,19 +95,44 @@ class WifiRepeaterCoordinator(DataUpdateCoordinator[dict[str, str]]):
                 return 404, ""  # another web server (e.g. the stock web page)
             return resp.status, text
 
-    async def async_probe(self) -> bool:
-        """True (with the first data set) if the camera has the add-on."""
+    async def async_probe(self) -> bool | None:
+        """Does the camera have the add-on? True (with the first data set) or False;
+        None when the web app did not answer clearly (busy, starting, timed out)."""
         try:
             status, text = await self._request("GET")
+        except aiohttp.ClientConnectorError as err:
+            _LOGGER.debug("%s: Wi-Fi repeater add-on: %s", self.name, err)
+            # refused: nothing listens on the port, so no web app; else: unknown
+            return False if isinstance(err.os_error, ConnectionRefusedError) else None
         except (aiohttp.ClientError, TimeoutError, OSError) as err:
-            _LOGGER.debug("%s: no Wi-Fi repeater add-on: %s", self.name, err)
-            return False
+            _LOGGER.debug("%s: Wi-Fi repeater add-on unknown: %s", self.name, err)
+            return None
+        if status >= 500:
+            return None
         if status == 401:
             _LOGGER.warning("%s: the add-on web app refused the login", self.name)
         if status != 200:
             return False
         self.async_set_updated_data(parse_conf(text))
         return True
+
+    def async_probe_later(self) -> CALLBACK_TYPE:
+        """Asks again every few minutes until the answer is clear; once the add-on is
+        found, reloads the entry so its entities appear. Returns the cancel function."""
+        cancel: CALLBACK_TYPE
+
+        async def again(_now: datetime) -> None:
+            nonlocal cancel
+            found = await self.async_probe()
+            if found is None:
+                cancel = async_call_later(self.hass, PROBE_AGAIN, again)
+            elif found:
+                self.hass.config_entries.async_schedule_reload(
+                    self.config_entry.entry_id
+                )
+
+        cancel = async_call_later(self.hass, PROBE_AGAIN, again)
+        return lambda: cancel()
 
     async def _async_update_data(self) -> dict[str, str]:
         try:

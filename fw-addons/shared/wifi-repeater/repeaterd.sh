@@ -40,7 +40,8 @@ set_sysctl() { read -r v < "$1"; [ "$v" = "$2" ] || echo "$2" > "$1"; }
 read_conf() {
   ENABLED=1 SSID= PASS= GUARD_KB=2500 MAXSTA=4 DHCP=
   [ -f "$CONF" ] || return
-  while IFS='=' read -r k v; do
+  while IFS= read -r line || [ -n "$line" ]; do  # by hand: IFS='=' would drop a trailing '=' of the value
+    k=${line%%=*} v=${line#*=}
     case "$k" in
       enabled) ENABLED=$v ;; ssid) SSID=$v ;; pass) PASS=$v ;; guard_kb) GUARD_KB=$v ;;
       max_clients) MAXSTA=$v ;; dhcp_server) DHCP=$v ;;

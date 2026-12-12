@@ -12,7 +12,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import async_fire_time_changed_exact
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed_exact,
+)
 
 from custom_components.icsee_ptz.switch import dst_period
 from custom_components.icsee_ptz.wifi_repeater import (
@@ -990,6 +993,43 @@ async def test_no_wifi_repeater_without_addon(
     assert hass.states.get("text.garten_wi_fi_repeater_name") is None
 
 
+async def test_wifi_repeater_not_for_other_users(
+    hass: HomeAssistant, mock_device, config_entry
+) -> None:
+    """The add-on's API takes only admin's login: another user would fail as admin."""
+    mock_device.repeater_conf = "ssid=Garden\npass=secret123\n"
+    config_entry = MockConfigEntry(
+        domain=config_entry.domain,
+        title=config_entry.title,
+        unique_id=config_entry.unique_id,
+        version=config_entry.version,
+        data={**config_entry.data, "username": "viewer"},
+        options=config_entry.options,
+    )
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.garten_wi_fi_repeater") is None
+    assert mock_device.http_requests == []
+
+
+async def test_wifi_repeater_found_later(
+    hass: HomeAssistant, mock_device, config_entry
+) -> None:
+    """No clear answer at setup (the web app is busy): asked again later, then shown."""
+    mock_device.repeater_conf = "ssid=Garden\npass=secret123\n"
+    mock_device.http_error = TimeoutError()
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.garten_wi_fi_repeater") is None
+
+    mock_device.http_error = None
+    async_fire_time_changed_exact(hass, dt_util.utcnow() + timedelta(seconds=301))
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.garten_wi_fi_repeater").state == "on"
+
+
 async def test_wifi_repeater(hass: HomeAssistant, mock_device, config_entry) -> None:
     mock_device.repeater_conf = "ssid=Garden\npass=secret123\n"
     config_entry.add_to_hass(hass)
@@ -998,7 +1038,23 @@ async def test_wifi_repeater(hass: HomeAssistant, mock_device, config_entry) -> 
 
     assert hass.states.get("switch.garten_wi_fi_repeater").state == "on"
     assert hass.states.get("text.garten_wi_fi_repeater_name").state == "Garden"
-    assert hass.states.get("text.garten_wi_fi_repeater_password").state == "secret123"
+    # a mask, never the password (the state is recorded and every user sees it)
+    assert hass.states.get("text.garten_wi_fi_repeater_password").state == "********"
+    requests = len(mock_device.http_requests)
+    await hass.services.async_call(  # the mask sent back unchanged: nothing is written
+        "text",
+        "set_value",
+        {"entity_id": "text.garten_wi_fi_repeater_password", "value": "********"},
+        blocking=True,
+    )
+    assert len(mock_device.http_requests) == requests
+    await hass.services.async_call(
+        "text",
+        "set_value",
+        {"entity_id": "text.garten_wi_fi_repeater_password", "value": "secret123="},
+        blocking=True,
+    )
+    assert mock_device.http_requests[-1] == ("PUT", "pass=secret123=\n")
 
     await hass.services.async_call(
         "switch",
@@ -1015,7 +1071,7 @@ async def test_wifi_repeater(hass: HomeAssistant, mock_device, config_entry) -> 
         {"entity_id": "text.garten_wi_fi_repeater_name", "value": "Roof"},
         blocking=True,
     )
-    assert mock_device.repeater_conf == "pass=secret123\nenabled=0\nssid=Roof\n"
+    assert mock_device.repeater_conf == "pass=secret123=\nenabled=0\nssid=Roof\n"
     assert hass.states.get("text.garten_wi_fi_repeater_name").state == "Roof"
 
     with pytest.raises(ValueError):  # checked by Home Assistant (characters)

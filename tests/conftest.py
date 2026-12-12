@@ -70,6 +70,7 @@ class FakeDevice:
         self.async_talk = AsyncMock()
         # the Wi-Fi repeater add-on config served over HTTP (None: no add-on)
         self.repeater_conf: str | None = None
+        self.http_error: BaseException | None = None  # raised by the next HTTP requests
         self.http_requests: list[tuple[str, str | None]] = []
         self._alarm_callbacks: list = []
         self._connection_callbacks: list = []
@@ -107,6 +108,8 @@ class FakeDevice:
         self.http_requests.append((method, body))
         if self.offline:
             raise TimeoutError
+        if self.http_error:
+            raise self.http_error
         if self.repeater_conf is None:
             return 404, ""
         if method == "PUT":

@@ -180,7 +180,8 @@ int main(int argc, char **argv) {
             leg[nleg].t = now;
             nleg = (nleg + 1) % NLEG;
             dbg("legacy-query", in_ix, &from, n);
-            send_on(q, out_ix, buf, n, &grp);
+            if (out_ix == ixb) to_clients(q, argv[2], buf, n);  // never multicast toward the clients
+            else send_on(q, out_ix, buf, n, &grp);
         } else {
             dbg(is_query ? "query" : "answer", in_ix, &from, n);
             if (out_ix == ixb) to_clients(s, argv[2], buf, n);

@@ -170,7 +170,8 @@ function Device() {
         <Button class="g" onClick={setClock}>Set time from this computer</Button>
         <Button class="d" onClick={reboot}>Reboot</Button>
       </div>
-      <Repeater />
+      {/* the server takes only admin's login: another user's hash would count as a failed admin login in Sofia */}
+      <Show when={auth()?.u == "admin"}><Repeater /></Show>
       <Backup />
     </>
   );
@@ -200,9 +201,9 @@ function Repeater() {
     setBusy(false);
   };
   const save = () => {
-    const s = ssid(), p = pass();
-    const e = /[\r\n]/.test(s + p) ? "No line breaks" : !s || new TextEncoder().encode(s).length > 32 ? "Network name: 1 to 32 characters"
-      : p.length < 8 || p.length > 63 ? "Password: 8 to 63 characters" : "";
+    const s = ssid(), p = pass(), bytes = (x: string) => new TextEncoder().encode(x).length; // hostapd counts bytes
+    const e = /[\r\n]/.test(s + p) ? "No line breaks" : !s || bytes(s) > 32 ? "Network name: 1 to 32 bytes"
+      : bytes(p) < 8 || bytes(p) > 63 ? "Password: 8 to 63 bytes" : "";
     if (e) setMsg({ t: e, bad: true }); else void put(`ssid=${s}\npass=${p}\n`);
   };
   return (

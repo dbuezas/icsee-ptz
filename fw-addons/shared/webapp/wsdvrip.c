@@ -32,6 +32,7 @@
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/uio.h>
+#include <time.h>
 #include <unistd.h>
 
 #define MAXC 4
@@ -163,11 +164,17 @@ static int readn(int fd, unsigned char *p, size_t n)
 	return 0;
 }
 
-/* one DVRIP login to the local Sofia as admin with this password hash: 1 = valid */
+/* Is this admin's password hash? One DVRIP login to the local Sofia tells (it blocks this single-threaded loop, so
+ * short timeouts, and a good hash is remembered for 5 min: Home Assistant asks every minute). A Sofia hash is 8
+ * characters of [0-9A-Za-z]; anything else is refused before it gets near the login's JSON. */
 static int sofia_login_ok(const char *hash)
 {
+	static char good[9];
+	static time_t good_until;
+	if (strlen(hash) != 8 || strspn(hash, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") != 8) return 0;
+	if (!strcmp(hash, good) && time(NULL) < good_until) return 1;
 	int ok = 0, fd = socket(AF_INET, SOCK_STREAM, 0);
-	struct timeval tv = {5, 0};
+	struct timeval tv = {2, 0};
 	struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(DVRIP_PORT), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
 	if (fd < 0) return 0;
 	setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
@@ -186,10 +193,11 @@ static int sofia_login_ok(const char *hash)
 			char *ret = strstr(r, "\"Ret\"");
 			ret = ret ? strchr(ret, ':') : NULL;
 			int v = ret ? atoi(ret + 1) : 0;
-			ok = v == 100 || v == 515;
+			ok = v == 100 || v == 515; /* the codes the integration takes as OK */
 		}
 	}
 	close(fd);
+	if (ok) strcpy(good, hash), good_until = time(NULL) + 300;
 	return ok;
 }
 
@@ -223,7 +231,7 @@ static void addon(struct conn *k, char *req, int put, char *body, size_t blen)
 
 	char *au = strcasestr(req, "\r\nAuthorization: Basic "), cred[64]; /* header names: any case */
 	if (!au || b64dec(au + 23, strcspn(au + 23, "\r\n"), cred) < 0 || strncmp(cred, "admin:", 6) ||
-	    strlen(cred + 6) > 32 || !sofia_login_ok(cred + 6))
+	    !sofia_login_ok(cred + 6))
 		return reply(k, "401 Unauthorized", 0, 0);
 
 	static char cur[4096], out[8192];

@@ -166,13 +166,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ICSeeConfigEntry) -> boo
     except BaseException:
         device.close()
         raise
-    repeater = WifiRepeaterCoordinator(
-        hass, entry, entry.data[CONF_HOST], entry.data[CONF_PASSWORD]
-    )
+    repeater: WifiRepeaterCoordinator | None = None
+    if (
+        entry.data[CONF_USERNAME] == "admin"
+    ):  # the add-on's API takes only admin's login
+        repeater = WifiRepeaterCoordinator(
+            hass, entry, entry.data[CONF_HOST], entry.data[CONF_PASSWORD]
+        )
+        try:
+            found = await repeater.async_probe()
+        except BaseException:
+            device.close()
+            raise
+        if found is None:
+            entry.async_on_unload(repeater.async_probe_later())
+        if not found:
+            repeater = None
     entry.runtime_data = ICSeeData(
-        device=device,
-        coordinator=coordinator,
-        wifi_repeater=repeater if await repeater.async_probe() else None,
+        device=device, coordinator=coordinator, wifi_repeater=repeater
     )
 
     entry.async_create_background_task(
