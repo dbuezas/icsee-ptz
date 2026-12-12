@@ -406,6 +406,9 @@
       },
       "wifi_repeater": {
         "name": "Wi-Fi repeater"
+      },
+      "lights_only_when_watched": {
+        "name": "Lights only when watched"
       }
     },
     "select": {

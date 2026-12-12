@@ -35,7 +35,7 @@ from .const import DEFAULT_PORT, DISCOVERY_INTERVAL, DOMAIN
 from .coordinator import ICSeeConfigEntry, ICSeeCoordinator, ICSeeData
 from .device import AuthFailed, CannotConnect, ICSeeDevice
 from .discovery import async_discover
-from .wifi_repeater import WifiRepeaterCoordinator
+from .addon import ADDONS, AddonCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -166,23 +166,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ICSeeConfigEntry) -> boo
     except BaseException:
         device.close()
         raise
-    repeater: WifiRepeaterCoordinator | None = None
-    # the add-on's API takes only admin's login
+    addons: dict[str, AddonCoordinator] = {}
+    # the add-ons' API takes only admin's login
     if entry.data[CONF_USERNAME] == "admin":
-        repeater = WifiRepeaterCoordinator(
-            hass, entry, entry.data[CONF_HOST], entry.data[CONF_PASSWORD]
-        )
-        try:
-            found = await repeater.async_probe()
-        except BaseException:
-            device.close()
-            raise
-        if found is None:
-            entry.async_on_unload(repeater.async_probe_later())
-        if not found:
-            repeater = None
+        for name in ADDONS:
+            addon = AddonCoordinator(
+                hass, entry, entry.data[CONF_HOST], entry.data[CONF_PASSWORD], name
+            )
+            try:
+                found = await addon.async_probe()
+            except BaseException:
+                device.close()
+                raise
+            if found is None:
+                entry.async_on_unload(addon.async_probe_later())
+            if found:
+                addons[name] = addon
     entry.runtime_data = ICSeeData(
-        device=device, coordinator=coordinator, wifi_repeater=repeater
+        device=device, coordinator=coordinator, addons=addons
     )
 
     entry.async_create_background_task(
