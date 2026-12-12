@@ -1,13 +1,16 @@
 /* lightsd: the lights-only-when-watched add-on (README.md). At night the camera's main program turns on the infrared
  * (and white) lights; lightsd keeps them off while no one watches the video and nothing is written to the SD card.
  *
- *   /usr/bin/Sofia 2>&1 | lightsd [conf]        (app.sh; default conf /mnt/mtd/lights-only-when-watched.conf)
+ *   lightsd [conf] -- /usr/bin/Sofia      (app.sh; default conf /mnt/mtd/lights-only-when-watched.conf)
  *
  * Watched: Sofia itself says so. It writes "First Monitor Video" when the first viewer starts a stream (main or sub;
  * DVRIP, so Home Assistant, the phone app on the LAN and the rtsp add-on, or Sofia's own RTSP) and "None Monitor
- * Video" when the last one leaves. lightsd reads Sofia's output and passes every byte on unchanged to its own output
- * (dvrHelper's pipe, which logs it), so Sofia's log stays as it was. Snapshots do not count. Without a pipe on its
- * input (started by hand) lightsd counts the camera as watched, so the lights work as stock.
+ * Video" when the last one leaves. lightsd starts Sofia with its output (stdout and stderr) on a pseudo-terminal:
+ * on a pipe, Sofia's stdio would keep the text in a 4 KB buffer for minutes (measured: no message 30 s into a
+ * stream), on a terminal it sends each line at once. lightsd reads it and passes every byte on unchanged to its own
+ * output (dvrHelper's pipe, which logs it), so Sofia's log stays as it was. Sofia's input (its console, from
+ * dvrHelper) does not change. Snapshots do not count. Without "--" lightsd reads its own input if that is a pipe
+ * (for tests), and with neither it counts the camera as watched, so the lights work as stock.
  * Recording: the sectors written to an SD card (/proc/diskstats) went up; read every 100 ms.
  * Once a second the config file: enabled=0 turns the add-on off (the lights work as stock); pins=86,87 sets the light
  * pins (default: the board's, from gpio.h). A missing file means on. The lights are kept off from idle_s (default 3)
@@ -17,7 +20,7 @@
  * lightsd never writes a light's on/off value. It only takes the light's pin away from the main program (the pin
  * becomes an input, so the light goes off) and gives it back (an output again, with the value the main program last
  * wrote). Checked every 100 ms, so a light the main program turns on while the camera is not watched is off again
- * within 0.1 s. When Sofia ends (its output closes), lightsd gives the pins back and exits, and app.sh goes on.
+ * within 0.1 s. When Sofia ends, lightsd gives the pins back and exits, and app.sh goes on.
  */
 #include <fcntl.h>
 #include <signal.h>
@@ -27,6 +30,8 @@
 #include <sys/mman.h>
 #include <sys/select.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
+#include <termios.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -210,24 +215,79 @@ static int last_message(const char *text)
 	return !f && !z ? -1 : f > z;
 }
 
+/* starts cmd with stdout and stderr on a new pseudo-terminal; returns the terminal's master end, -1 on failure */
+static pid_t child = -1; /* Sofia, when lightsd started it */
+static int spawn_on_pty(char **cmd)
+{
+	int m = open("/dev/ptmx", O_RDWR | O_NOCTTY);
+	if (m < 0 || grantpt(m) || unlockpt(m))
+		return -1;
+	int s = open(ptsname(m), O_RDWR | O_NOCTTY); /* not the controlling terminal: no SIGHUP if lightsd goes */
+	if (s < 0)
+		return -1;
+	struct termios t;
+	if (!tcgetattr(s, &t)) {
+		t.c_oflag &= ~OPOST; /* "\n" stays "\n", as on a pipe */
+		t.c_lflag &= ~(ECHO | ICANON | ISIG);
+		tcsetattr(s, TCSANOW, &t);
+	}
+	child = fork();
+	if (child < 0)
+		return -1;
+	if (!child) {
+		dup2(s, 1), dup2(s, 2);
+		close(s), close(m);
+		execv(cmd[0], cmd);
+		_exit(127);
+	}
+	close(s);
+	return m;
+}
+
 int main(int argc, char **argv)
 {
+	char **cmd = 0;
+	for (int i = 1; i < argc; i++)
+		if (!strcmp(argv[i], "--")) {
+			argv[i] = 0, argc = i, cmd = argv + i + 1;
+			break;
+		}
 	const char *conf_path = argc > 1 ? argv[1] : CONF;
-	if (pins_open() < 0)
-		return 1;
+	int in = -1; /* where Sofia's output comes from */
+	if (cmd && *cmd) {
+		if ((in = spawn_on_pty(cmd)) < 0) { /* no terminal: Sofia as plain as before, the lights as stock */
+			execv(cmd[0], cmd);
+			return 127;
+		}
+	} else {
+		struct stat st;
+		if (!fstat(0, &st) && S_ISFIFO(st.st_mode))
+			in = 0;
+	}
+	if (pins_open() < 0) { /* the lights as stock; Sofia's output still has to go on */
+		static char b[4096];
+		int n;
+		while (in >= 0 && (n = read(in, b, sizeof b)) > 0)
+			write(1, b, n);
+		return 0;
+	}
 	signal(SIGTERM, on_term); /* killed: give the pins back first, or a light stays off until the next day/night change */
 	signal(SIGINT, on_term);
 	signal(SIGPIPE, SIG_IGN);
-	struct stat st;
-	int piped = !fstat(0, &st) && S_ISFIFO(st.st_mode), watched = !piped;
+	int watched = in < 0;
 	static char buf[4096];
 	int keep = 0; /* the end of the last read, kept in buf: a message may be split between two reads */
 	unsigned long last_sd = sd_written();
 	double busy_until = 0, next = now();
 	struct conf c = read_conf(conf_path);
+	int status = 0;
 	for (unsigned tick = 0; !stop;) {
 		double t = now();
 		if (t >= next) {
+			if (child > 0 && waitpid(child, &status, WNOHANG) == child) { /* Sofia ended (a program it started may */
+				child = -1;                                               /* still hold the terminal) */
+				break;
+			}
 			unsigned long w = sd_written();
 			if (watched || w != last_sd)
 				busy_until = t + c.idle_s;
@@ -242,16 +302,16 @@ int main(int argc, char **argv)
 		}
 		fd_set r;
 		FD_ZERO(&r);
-		if (piped)
-			FD_SET(0, &r);
+		if (in >= 0)
+			FD_SET(in, &r);
 		struct timeval tv = {0, (long)((next - now()) * 1e6)};
 		if (tv.tv_usec < 0)
 			tv.tv_usec = 0;
-		if (select(piped, &r, 0, 0, &tv) <= 0 || !FD_ISSET(0, &r))
+		if (select(in + 1, &r, 0, 0, &tv) <= 0 || in < 0 || !FD_ISSET(in, &r))
 			continue;
-		int n = read(0, buf + keep, sizeof buf - 1 - keep);
+		int n = read(in, buf + keep, sizeof buf - 1 - keep);
 		if (n <= 0)
-			break; /* Sofia ended */
+			break; /* Sofia ended (a terminal's master reads EIO then) */
 		forward(buf + keep, n);
 		n += keep;
 		buf[n] = 0;
@@ -265,5 +325,9 @@ int main(int argc, char **argv)
 		memmove(buf, buf + n - keep, keep);
 	}
 	pins_set(""); /* gives back every pin it holds */
-	return 0;
+	if (stop && cmd) /* killed: Sofia goes on; its output has no reader now, which it does not mind */
+		return 0;
+	if (child > 0)
+		waitpid(child, &status, 0);
+	return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
 }

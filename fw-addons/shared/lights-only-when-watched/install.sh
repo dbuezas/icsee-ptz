@@ -10,9 +10,9 @@ cp "$WORK/lightsd" "$TREE/bin/lightsd"; chmod 755 "$TREE/bin/lightsd"
 # GET/PUT /addon/lights-only-when-watched
 mkdir -p "$TREE/share/addon-conf"
 echo /mnt/mtd/lights-only-when-watched.conf > "$TREE/share/addon-conf/lights-only-when-watched"
-# lightsd reads Sofia's output (stdout and stderr) and passes it on unchanged to dvrHelper, which logs it
+# lightsd starts Sofia on a pseudo-terminal, reads its output and passes it on unchanged to dvrHelper (lightsd.c)
 A="$TREE/bin/app.sh"
 [ "$(grep -cE '^/usr/bin/Sofia( |$)' "$A")" = 1 ] || { echo "ERROR: $A has no single /usr/bin/Sofia line"; exit 1; }
-sed 's#^/usr/bin/Sofia$#/usr/bin/Sofia 2>\&1 | /usr/bin/lightsd#' "$A" > "$A.new"
+sed 's#^/usr/bin/Sofia$#/usr/bin/lightsd -- /usr/bin/Sofia#' "$A" > "$A.new"
 mv "$A.new" "$A"; chmod 755 "$A"
-grep -qx '/usr/bin/Sofia 2>&1 | /usr/bin/lightsd' "$A" || { echo "ERROR: app.sh edit failed"; exit 1; }
+grep -qx '/usr/bin/lightsd -- /usr/bin/Sofia' "$A" || { echo "ERROR: app.sh edit failed"; exit 1; }

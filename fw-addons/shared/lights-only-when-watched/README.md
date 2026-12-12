@@ -15,10 +15,12 @@ Without the lights the night image is black, so motion and person detection see 
   neither does the amount of traffic. Not checked: the phone app over the cloud.
 - **Recording:** the sectors written to an SD card (`/proc/diskstats`) went up; checked every 100 ms.
 
-`install.sh` changes the `/usr/bin/Sofia` line of `app.sh` to `/usr/bin/Sofia 2>&1 | /usr/bin/lightsd`.
-`lightsd` passes every byte on unchanged to `dvrHelper` (which logs it to `/var/sofia.log`), so nothing else
-changes. When Sofia ends, `lightsd` gives the pins back and exits, and `app.sh` goes on as before. If `lightsd`
-dies, Sofia keeps running (it handles `SIGPIPE`); only its log stops until the next boot.
+`install.sh` changes the `/usr/bin/Sofia` line of `app.sh` to `/usr/bin/lightsd -- /usr/bin/Sofia`. `lightsd`
+starts Sofia with its output on a pseudo-terminal, because on a pipe Sofia's text waits in a 4 KB buffer for
+minutes (on the X2C-WR the message had not come out 30 s into a stream); on a terminal each line comes out at once.
+`lightsd` passes every byte on unchanged to `dvrHelper` (which logs it to `/var/sofia.log`), and Sofia's input (its
+console) stays `dvrHelper`'s, so nothing else changes. When Sofia ends, `lightsd` gives the pins back and exits,
+and `app.sh` goes on as before. If `lightsd` dies, Sofia keeps running; only its log stops until the next boot.
 
 The lights are kept off from `idle_s` seconds after the last viewer left or the last SD write. A viewer turns them
 on within 0.1 s of Sofia's message.
