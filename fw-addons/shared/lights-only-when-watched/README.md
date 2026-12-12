@@ -66,8 +66,9 @@ one command (`cmd=ir_on`, `ir_off`, `white_on`, `white_off`, `cut_night`, `cut_d
 On both XM530 cameras the camera's `isp` program writes the light pins, and only when day/night or the mode
 changes.
 
-On the R80X30-PQ, day/night mode 4 (colour with the white light) keeps a Sofia thread (`LedStateHelper`) busy:
-Sofia then takes almost all the CPU and the camera gets slow. Mode 5 (automatic, infrared) does not.
+On the R80X30-PQ, day/night mode 4 (colour with the white light) does not switch the white LED on by itself: the
+camera's auto exposure dims it in steps from off, and turns it up only when the picture runs out of exposure. For
+the white light as a plain night light, use mode 3 with the white light mode set to automatic.
 
 On the G4-WR, with the camera in automatic mode, no output pin changes when the infrared comes on (only an input,
 GPIO 57, the light sensor that App reads), its two PWM outputs do not drive the LEDs, and colour mode (IR-cut
