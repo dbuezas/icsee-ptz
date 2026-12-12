@@ -10,7 +10,7 @@
  * This sets the pins by hand, whatever the day/night mode: App changes them again at its next day/night switch or
  * mode change.
  *
- * The pins (re/led-pins/led-pins-G4-WR.md): GPIO n = group n / 8, bit n % 8, on PL061 blocks at 0x120B0000 +
+ * The pins: GPIO n = group n / 8, bit n % 8, on PL061 blocks at 0x120B0000 +
  * group * 0x1000. A bit's data register is at block + (4 << bit): a write there changes only that bit, so App's
  * writes to the other pins of the group are never undone. The direction register is at block + 0x400.
  * App writes the pins through /dev/xm_gpio (XmGpio.ko). XmGpio.ko keeps no copy of the levels and runs no timer:

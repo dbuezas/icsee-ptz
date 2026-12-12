@@ -8,7 +8,7 @@
  *   The low bits pick the pin's function: a white LED dimmed by PWM is on as 0x002 (pin = PWM output). lightsd
  *   takes that pin by writing 0x000 (a plain input: the LED goes off), a value the main program never writes, and
  *   gives it back by writing 0x002 again (tested on the R80X30-PQ: wall lit, then black, then lit).
- *   The camera's isp program writes these registers, only when day/night or the mode changes (re/led-pins/).
+ *   The camera's isp program writes these registers, only when day/night or the mode changes.
  * The IR-cut filter is a small motor on two pins: a 0.2 s pulse (0xC00, then 0x400) on one moves it one way.
  */
 
