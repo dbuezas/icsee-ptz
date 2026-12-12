@@ -3,13 +3,15 @@
  *
  *   lightsd [conf]        default /mnt/mtd/lights-only-when-watched.conf
  *
- * Once a second it reads:
- * - watched: the IP packets the camera itself sent (forwarded and loopback packets left out) in the last 3 s. Video
- *   is at least one packet a frame, 30 to 100 a second; with no viewer the camera sends 1 to 3 a second (Home
- *   Assistant's polls, MQTT, NTP). Every way of watching counts: RTSP, DVRIP, the web app, the phone app.
+ Every 100 ms it reads:
+ * - watched: the IP packets the camera itself sent (forwarded and loopback packets left out) in the last second.
+ *   Video is at least one packet a frame, 30 to 100 a second; with no viewer the camera sends 1 to 3 a second, 12
+ *   at most (Home Assistant's polls, MQTT, NTP). Every way of watching counts: RTSP, DVRIP, the web app, the phone
+ *   app.
  * - recording: the sectors written to an SD card (/proc/diskstats) went up.
- * - the config file: enabled=0 turns the add-on off (the lights work as stock). A missing file means on.
- * The lights are kept off from idle_s (default 30) seconds after the last of these, while the add-on is on.
+ * And once a second the config file: enabled=0 turns the add-on off (the lights work as stock). A missing file means
+ * on. The lights are kept off from idle_s (default 3) seconds after the last of these, while the add-on is on, so a
+ * stream that stalls for a moment does not turn them off.
  *
  * The main program stays the single source of truth for what the lights should do (it decides day or night):
  * lightsd never writes a light's on/off value. It only takes the light's pin away from the main program (the pin
@@ -26,7 +28,7 @@
 #include <unistd.h>
 
 #define CONF "/mnt/mtd/lights-only-when-watched.conf"
-#define WATCH_PKTS 45 /* packets in 3 s: watched */
+#define WATCH_PKTS 25 /* packets in 1 s: watched */
 
 /* ---- reading /proc ------------------------------------------------------------------------------------------- */
 static int slurp(const char *path, char *buf, int size)
@@ -93,7 +95,7 @@ struct conf {
 
 static struct conf read_conf(const char *path)
 {
-	struct conf c = { 1, 30 };
+	struct conf c = { 1, 3 };
 	char buf[1024];
 	if (slurp(path, buf, sizeof buf) <= 0)
 		return c;
@@ -124,23 +126,21 @@ int main(int argc, char **argv)
 			return 1;
 		else
 			sleep(5);
-	unsigned long pk[3] = { 0, 0, 0 }, last_sent = sent_packets(), last_sd = sd_written();
-	double t = now(), busy_until = t + 60; /* lights as stock for the first minute after boot */
+	unsigned long sent[10], last_sd = sd_written(); /* sent[]: the packet counter of the last 10 ticks */
+	for (int i = 0; i < 10; i++)
+		sent[i] = sent_packets();
+	double busy_until = now() + 60; /* lights as stock for the first minute after boot */
 	struct conf c = read_conf(conf_path);
-	int dark = 0, tick = 0;
-	for (;;) {
+	for (unsigned tick = 0;; tick++) {
 		usleep(100000);
-		if (++tick % 10 == 0) { /* once a second */
-			t = now();
-			unsigned long s = sent_packets(), w = sd_written();
-			pk[tick / 10 % 3] = s - last_sent;
-			last_sent = s;
+		double t = now();
+		unsigned long s = sent_packets(), w = sd_written();
+		if (s - sent[tick % 10] >= WATCH_PKTS || w != last_sd) /* sent[tick % 10]: 1 s ago */
+			busy_until = t + c.idle_s;
+		sent[tick % 10] = s;
+		last_sd = w;
+		if (tick % 10 == 0)
 			c = read_conf(conf_path);
-			if (pk[0] + pk[1] + pk[2] >= WATCH_PKTS || w != last_sd)
-				busy_until = t + c.idle_s;
-			last_sd = w;
-			dark = c.enabled && t >= busy_until;
-		}
-		pins_apply(dark);
+		pins_apply(c.enabled && t >= busy_until);
 	}
 }
