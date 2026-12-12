@@ -9,8 +9,8 @@
  *   at most (Home Assistant's polls, MQTT, NTP). Every way of watching counts: RTSP, DVRIP, the web app, the phone
  *   app.
  * - recording: the sectors written to an SD card (/proc/diskstats) went up.
- * And once a second the config file: enabled=0 turns the add-on off (the lights work as stock). A missing file means
- * on. The lights are kept off from idle_s (default 3) seconds after the last of these, while the add-on is on, so a
+ * And once a second the config file: enabled=0 turns the add-on off (the lights work as stock); pins=86,87 sets the
+ * light pins (default: the board's, from pins.h). A missing file means on. The lights are kept off from idle_s (default 3) seconds after the last of these, while the add-on is on, so a
  * stream that stalls for a moment does not turn them off.
  *
  * The main program stays the single source of truth for what the lights should do (it decides day or night):
@@ -91,11 +91,12 @@ static unsigned long sd_written(void)
 
 struct conf {
 	int enabled, idle_s;
+	char pins[64]; /* "" = the board's pins from pins.h */
 };
 
 static struct conf read_conf(const char *path)
 {
-	struct conf c = { 1, 3 };
+	struct conf c = { 1, 3, "" };
 	char buf[1024];
 	if (slurp(path, buf, sizeof buf) <= 0)
 		return c;
@@ -104,6 +105,11 @@ static struct conf read_conf(const char *path)
 			c.enabled = l[8] != '0';
 		else if (!strncmp(l, "idle_s=", 7))
 			c.idle_s = atoi(l + 7);
+		else if (!strncmp(l, "pins=", 5)) {
+			int n = strcspn(l + 5, "\r\n");
+			memcpy(c.pins, l + 5, n < 63 ? n : 63);
+			c.pins[n < 63 ? n : 63] = 0;
+		}
 	}
 	return c;
 }
@@ -121,11 +127,8 @@ static double now(void)
 int main(int argc, char **argv)
 {
 	const char *conf_path = argc > 1 ? argv[1] : CONF;
-	for (int i = 0; pins_open() < 0; i++) /* at boot, /mnt/custom may not be mounted yet */
-		if (i == 12)
-			return 1;
-		else
-			sleep(5);
+	if (pins_open() < 0)
+		return 1;
 	unsigned long sent[10], last_sd = sd_written(); /* sent[]: the packet counter of the last 10 ticks */
 	for (int i = 0; i < 10; i++)
 		sent[i] = sent_packets();
@@ -139,8 +142,11 @@ int main(int argc, char **argv)
 			busy_until = t + c.idle_s;
 		sent[tick % 10] = s;
 		last_sd = w;
-		if (tick % 10 == 0)
+		if (tick % 10 == 0) { /* at boot /mnt/custom may not be mounted yet: the board is looked up every time */
 			c = read_conf(conf_path);
+			pins_set(*c.pins ? c.pins : board_pins());
+		}
 		pins_apply(c.enabled && t >= busy_until);
+		pins_learn(t);
 	}
 }
