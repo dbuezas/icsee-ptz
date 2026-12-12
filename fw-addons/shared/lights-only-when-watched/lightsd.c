@@ -128,7 +128,7 @@ static struct conf read_conf(const char *path)
 #ifndef LOG
 #define LOG "/var/run/lightsd.log"
 #endif
-#define LOG_MAX 300 /* lines */
+#define LOG_MAX 50 /* lines: a boot logs about 20, a night 2 more */
 #define STABLE 2.0  /* s */
 
 static int pins[8], npins;
