@@ -4,8 +4,9 @@
  *   lightpins &      (from AppRun.sh, before App)
  *
  * PANEL (in RAM) holds the pins' state. The web app writes one command into it through wsdvrip's /addon/light-pins
- * (cmd=ir_on, ir_off, cut_night, cut_day); lightpins runs it within 0.1 s and writes the state again, without the
- * command: ir_pin=16, ir=on|off|input, cut_pins=56,58, cut=night|day|input|-, and sensor_pin=57, sensor=high|low
+ * (cmd=cut_night, cut_day); lightpins runs it within 0.1 s and writes the state again, without the
+ * command: cut_pins=56,58, cut=night|day|input|-, and sensor_pin=57, sensor=high|low. No infrared LED row: tested,
+ * the G4-WR's infrared LEDs follow their own light sensor and no pin turns them off.
  * (the light sensor; high = dark, from App's code). The camera has no white LED, so no white_* lines.
  * This sets the pins by hand, whatever the day/night mode: App changes them again at its next day/night switch or
  * mode change.
@@ -33,7 +34,6 @@
 #define GPIO_BASE 0x120B0000
 #define GROUPS 8 /* groups 0..7: GPIO 0..63 */
 
-#define IR 16        /* "IR_CTRL", App: high at night (some modes only); maybe not wired */
 #define CUT_NIGHT 56 /* IR-cut coil: App pulses 56 for night (filter out), */
 #define CUT_DAY 58   /* 58 for day (filter in) */
 #define SENSOR 57    /* light sensor input, high = dark */
@@ -68,7 +68,6 @@ static const char *pulse(int on, int other, const char *name)
 	return name;
 }
 
-static const char *ir_state(void) { return !is_out(IR) ? "input" : level(IR) ? "on" : "off"; }
 
 static void panel(void)
 {
@@ -79,16 +78,13 @@ static void panel(void)
 	if (cmd && (cmd == buf || cmd[-1] == '\n')) {
 		cmd += 4;
 		cmd[strcspn(cmd, "\r\n")] = 0;
-		if (!strcmp(cmd, "ir_on") || !strcmp(cmd, "ir_off")) {
-			if (is_out(IR))
-				set(IR, cmd[4] == 'n');
-		} else if (!strcmp(cmd, "cut_night"))
+		if (!strcmp(cmd, "cut_night"))
 			cut = pulse(CUT_NIGHT, CUT_DAY, "night");
 		else if (!strcmp(cmd, "cut_day"))
 			cut = pulse(CUT_DAY, CUT_NIGHT, "day");
 	}
-	int len = snprintf(out, sizeof out, "ir_pin=%d\nir=%s\ncut_pins=%d,%d\ncut=%s\nsensor_pin=%d\nsensor=%s\n", IR,
-	                   ir_state(), CUT_NIGHT, CUT_DAY, cut, SENSOR, level(SENSOR) ? "high" : "low");
+	int len = snprintf(out, sizeof out, "cut_pins=%d,%d\ncut=%s\nsensor_pin=%d\nsensor=%s\n",
+	                   CUT_NIGHT, CUT_DAY, cut, SENSOR, level(SENSOR) ? "high" : "low");
 	if (n == len && !strcmp(buf, out))
 		return; /* the file already says it */
 	int fd = open(PANEL ".new", O_WRONLY | O_CREAT | O_TRUNC, 0644);

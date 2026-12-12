@@ -71,9 +71,8 @@ Sofia then takes almost all the CPU and the camera gets slow. Mode 5 (automatic,
 
 On the G4-WR, with the camera in automatic mode, no output pin changes when the infrared comes on (only an input,
 GPIO 57, the light sensor that App reads), its two PWM outputs do not drive the LEDs, and colour mode (IR-cut
-filter in) leaves them on. App drives GPIO 16 as an infrared LED pin in some modes, but in automatic mode it holds
-it low, so the LEDs seem to follow the light sensor in hardware. That has not been tested further, and `build.sh`
-refuses the add-on for the Goke.
+filter in) leaves them on. App drives GPIO 16 as an infrared LED pin in some modes, but I tested it: the LEDs follow
+their own light sensor in hardware and no pin turns them off. So `build.sh` refuses the add-on for the Goke.
 
 The pins are in [`gpio.h`](gpio.h), per board (the `Hardware` name in `/mnt/custom/ProductDefinition`), or in
 `pins=` in the config file (for example `pins=86`), which wins. On a board with no known pins `lightsd` only keeps
