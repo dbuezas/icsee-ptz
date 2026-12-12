@@ -148,6 +148,17 @@ static int pins_open(void)
 	return fd < 0 || gpio_map(fd) < 0 ? -1 : 0;
 }
 
+/* the white LED (a PWM pin, gpio.h): taken as 0x000, given back as its "on" value */
+static void white_apply(const struct board *b, int dark)
+{
+	if (b->white < 0 || !b->white_on)
+		return;
+	if (dark && white_lit(b->white, b->white_on))
+		set_reg(b->white, 0);
+	else if (!dark && white_taken(b->white, b->white_on))
+		set_reg(b->white, b->white_on);
+}
+
 /* dark: take every lit pin away from the main program; else give back every pin taken */
 static void pins_apply(int dark)
 {
@@ -194,7 +205,7 @@ static const char *pin_state(int n, unsigned on)
 	static char hex[2][12];
 	static int k;
 	unsigned v = reg(n);
-	if (taken(n))
+	if (taken(n) || (on != 0xC00 && white_taken(n, on)))
 		return "held"; /* lightsd keeps it off: no one watches */
 	if (v == on)
 		return "on";
@@ -244,13 +255,13 @@ static void panel(const struct board *b)
 		o += sprintf(o, "cut_pins=%d,%d\ncut=%s\n", b->cut_night, b->cut_day, cut);
 	if (n == o - out && !strcmp(buf, out))
 		return; /* the file already says it */
-	int fd = open(PANEL ".new", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	int fd = open(PANEL ".lightsd", O_WRONLY | O_CREAT | O_TRUNC, 0644);
 	if (fd < 0)
 		return;
 	int ok = write(fd, out, o - out) == o - out;
 	close(fd);
 	if (ok)
-		rename(PANEL ".new", PANEL);
+		rename(PANEL ".lightsd", PANEL);
 }
 
 static volatile int stop;
@@ -373,6 +384,7 @@ int main(int argc, char **argv)
 				pins_set(*c.pins ? c.pins : b->pins);
 			}
 			pins_apply(c.enabled && t >= busy_until);
+			white_apply(b, c.enabled && t >= busy_until);
 			panel(b);
 			pins_learn(t);
 			next = t + 0.1;
@@ -402,6 +414,7 @@ int main(int argc, char **argv)
 		memmove(buf, buf + n - keep, keep);
 	}
 	pins_set(""); /* gives back every pin it holds */
+	white_apply(b, 0);
 	if (stop && cmd) /* killed: Sofia goes on; its output has no reader now, which it does not mind */
 		return 0;
 	if (child > 0)

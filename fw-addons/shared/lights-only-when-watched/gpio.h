@@ -5,7 +5,9 @@
  *   Sofia writes the whole register (0x400 = light off, 0xC00 = light on) when it changes day/night. Clearing bit
  *   10 alone (0x800) makes the pin an input: the light goes off, and bit 11 still holds what Sofia wants. Sofia does
  *   not rewrite the register until its next change (tested on the X2C-WR, R80X30-PQ).
- *   The low bits pick the pin's function: a white LED dimmed by PWM is on as 0x002 (pin = PWM output).
+ *   The low bits pick the pin's function: a white LED dimmed by PWM is on as 0x002 (pin = PWM output). lightsd
+ *   takes that pin by writing 0x000 (a plain input: the LED goes off), a value the main program never writes, and
+ *   gives it back by writing 0x002 again (tested on the R80X30-PQ: wall lit, then black, then lit).
  *   The camera's isp program writes these registers, only when day/night or the mode changes (re/led-pins/).
  * The IR-cut filter is a small motor on two pins: a 0.2 s pulse (0xC00, then 0x400) on one moves it one way.
  */
@@ -37,6 +39,8 @@ static int lit(int n) { return (base[n] & 0xC00) == 0xC00; }           /* Sofia 
 static int taken(int n) { return (base[n] & 0xC00) == 0x800; }         /* Sofia wants it on, lightsd holds it */
 static void take(int n) { base[n] &= ~0x400u; }
 static void give_back(int n) { base[n] |= 0x400; }
+static int white_lit(int n, unsigned on) { return on && base[n] == on; }
+static int white_taken(int n, unsigned on) { return on && base[n] == 0; }
 static unsigned reg(int n) { return base[n]; }
 static void set_reg(int n, unsigned v) { base[n] = v; }
 

@@ -61,6 +61,7 @@ itself), 1 on failure.
 | [`wifi-repeater`](shared/wifi-repeater/README.md) | X2C-WR, R80X30-PQ, G4-WR | The camera repeats its Wi-Fi as a second network, on the same LAN: clients get home addresses, `.local` names work. |
 | [`full-frame-rate`](shared/full-frame-rate/README.md) | R80X30-PQ, X2C-WR, G4-WR | 25 fps instead of about 12. It picks the fix for the camera's chip: on the XM530 a second video buffer, so the main stream stops dropping every other frame; on the G4-WR the sensor at 25 fps, and a real 1080P main stream size. |
 | [`lights-only-when-watched`](shared/lights-only-when-watched/README.md) | X2C-WR, R80X30-PQ | At night the infrared and white lights stay off while no one watches the video and nothing is recorded to the SD card. |
+| [`light-pins`](goke/light-pins/README.md) | G4-WR | The web app's light pins panel (the XM530 cameras get it from `lights-only-when-watched`): the infrared LED pin and the IR-cut filter by hand. |
 
 The XM530 add-ons were only tested on XM530 cameras. Most of them only speak DVRIP to the camera's main program, so
 they may work on the Goke too; `build.sh` refuses them there until someone tests them and moves them to `shared/`.

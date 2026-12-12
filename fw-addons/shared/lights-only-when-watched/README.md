@@ -28,7 +28,8 @@ on within 0.1 s of Sofia's message.
 The camera's main program stays the single source of truth for the lights: it still decides day or night and
 writes each light's on/off value. `lightsd` never changes that value. It only takes a lit pin away from the main
 program (the pin becomes an input, so the light goes off) and gives it back (an output again, with the value the
-main program last wrote). It checks every 100 ms, so a light the main program turns on while no one watches is
+main program last wrote). A white LED dimmed by PWM (on as `0x002`) is taken as `0x000`, a plain input the main
+program never writes, and given back as `0x002`. It checks every 100 ms, so a light the main program turns on while no one watches is
 off again within 0.1 s.
 
 ## Setup
@@ -59,8 +60,8 @@ one command (`cmd=ir_on`, `ir_off`, `white_on`, `white_off`, `cut_night`, `cut_d
 | Camera | Lights | Pins |
 |---|---|---|
 | X2C-WR | infrared | GPIO 86 (IR-cut filter: 164, 165) |
-| R80X30-PQ | infrared | GPIO 39 (IR-cut filter: 1, 2). The white LED (GPIO 41, PWM) is left as stock; the panel can switch it |
-| G4-WR | infrared | not supported |
+| R80X30-PQ | infrared, white | GPIO 39 (IR-cut filter: 1, 2); white LED GPIO 41 |
+| G4-WR | infrared | not supported; the panel comes from the [`light-pins`](../../goke/light-pins/README.md) add-on |
 
 On both XM530 cameras the camera's `isp` program writes the light pins, and only when day/night or the mode
 changes.

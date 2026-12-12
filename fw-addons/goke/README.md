@@ -10,6 +10,7 @@ not apply to it; the ones in [`../shared/`](../shared) do.
 | | What |
 |---|---|
 | [`full-frame-rate`](../shared/full-frame-rate/README.md) | add-on (shared with the XM530 cameras): 25 fps instead of 12, and a real 1080P main stream size; also as an SD-card variant, no flashing |
+| [`light-pins`](light-pins/README.md) | add-on: the web app's light pins panel (infrared LED pin, IR-cut filter by hand) |
 | [`telnet-sd/`](telnet-sd/README.md) | the telnet add-on started from an SD card, with no flashing: the way in on a stock camera |
 | `xmpack.py` | builds the `all.bin` for this camera (`../build.sh` uses it) |
 | `build_web.sh` | the web partition without the old plugin UI, and a page that sends the browser to the web app |
