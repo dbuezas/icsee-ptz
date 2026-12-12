@@ -396,6 +396,35 @@ def test_channel_subdevice_has_no_via_device() -> None:
     assert (DOMAIN, "abc") in main._attr_device_info["identifiers"]
 
 
+def test_main_device_connections_set_in_constructor(monkeypatch) -> None:
+    """The MAC connection is part of the DeviceInfo constructor, not set afterwards."""
+    from types import SimpleNamespace
+
+    from homeassistant.const import CONF_MAC, CONF_UNIQUE_ID
+    from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC
+    from custom_components.icsee_ptz import entity as entity_module
+    from custom_components.icsee_ptz.entity import ICSeeEntity
+
+    class FrozenInfo(dict):
+        def __setitem__(self, key, value):
+            raise AssertionError(f"DeviceInfo[{key!r}] set after construction")
+
+    monkeypatch.setattr(entity_module, "DeviceInfo", FrozenInfo)
+
+    def build(data: dict) -> ICSeeEntity:
+        entry = SimpleNamespace(data={CONF_UNIQUE_ID: "abc", **data}, title="Garten")
+        coordinator = SimpleNamespace(
+            config_entry=entry, system_info={}, device=object()
+        )
+        return ICSeeEntity(coordinator, "camera_main_0")
+
+    with_mac = build({CONF_MAC: "b4:fb:e3:00:00:01"})
+    assert with_mac._attr_device_info["connections"] == {
+        (CONNECTION_NETWORK_MAC, "b4:fb:e3:00:00:01")
+    }
+    assert not build({})._attr_device_info["connections"]
+
+
 async def test_debug_log_hides_passwords(caplog) -> None:
     """Login hashes and the user list hashes never reach the debug log."""
     cam = DVRIPCam("1.2.3.4", user="admin", password="secret")
