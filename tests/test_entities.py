@@ -2,19 +2,30 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import date, timedelta
+from types import SimpleNamespace
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
+import aiohttp
 import pytest
 
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import async_fire_time_changed_exact
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed_exact,
+)
 
 from custom_components.icsee_ptz.switch import dst_period
+from custom_components.icsee_ptz.wifi_repeater import (
+    format_conf,
+    is_enabled,
+    parse_conf,
+)
 
 from .conftest import SERIAL
 
@@ -966,3 +977,166 @@ async def test_rtsp_recordings_get_sound_through_go2rtc(
     assert calls == [
         [("name", name), ("src", rtsp), ("src", f"ffmpeg:{name}#audio=aac")]
     ]
+
+
+def test_wifi_repeater_conf() -> None:
+    conf = parse_conf("ssid=Cam-Net\npass=a=b c\n\n# note\nenabled=0\r\n")
+    assert conf == {"ssid": "Cam-Net", "pass": "a=b c", "enabled": "0"}
+    assert not is_enabled(conf)
+    assert is_enabled({"ssid": "Cam-Net"})  # missing = enabled
+    assert (
+        format_conf({"ssid": "Cam-Net", "enabled": "1"}) == "ssid=Cam-Net\nenabled=1\n"
+    )
+    with pytest.raises(ValueError):
+        format_conf({"ssid": "a\nenabled=0"})
+
+
+async def test_no_wifi_repeater_without_addon(
+    hass: HomeAssistant, setup_integration
+) -> None:
+    assert hass.states.get("switch.garten_wi_fi_repeater") is None
+    assert hass.states.get("text.garten_wi_fi_repeater_name") is None
+
+
+async def test_wifi_repeater_not_for_other_users(
+    hass: HomeAssistant, mock_device, config_entry
+) -> None:
+    """The add-on's API takes only admin's login: another user would fail as admin."""
+    mock_device.repeater_conf = "ssid=Cam-Net\npass=secret123\n"
+    config_entry = MockConfigEntry(
+        domain=config_entry.domain,
+        title=config_entry.title,
+        unique_id=config_entry.unique_id,
+        version=config_entry.version,
+        data={**config_entry.data, "username": "viewer"},
+        options=config_entry.options,
+    )
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.garten_wi_fi_repeater") is None
+    assert mock_device.http_requests == []
+
+
+def _refused() -> aiohttp.ClientConnectorError:
+    key = SimpleNamespace(host="192.0.2.1", port=80, ssl=False)
+    return aiohttp.ClientConnectorError(key, ConnectionRefusedError(111, "refused"))
+
+
+@pytest.mark.parametrize("error", [TimeoutError, _refused])
+async def test_wifi_repeater_found_later(
+    hass: HomeAssistant, mock_device, config_entry, error
+) -> None:
+    """No clear answer at setup (the web app is busy, or restarting so port 80
+    refuses): asked again later, then shown."""
+    mock_device.repeater_conf = "ssid=Cam-Net\npass=secret123\n"
+    mock_device.http_error = error()
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.garten_wi_fi_repeater") is None
+
+    mock_device.http_error = None
+    async_fire_time_changed_exact(hass, dt_util.utcnow() + timedelta(seconds=301))
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.garten_wi_fi_repeater").state == "on"
+
+
+async def test_wifi_repeater_retry_stops_on_unload(
+    hass: HomeAssistant, mock_device, config_entry
+) -> None:
+    """Unloaded while the retry probe runs: no new retry, no reload."""
+    mock_device.http_error = TimeoutError()
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def slow_probe(*args, **kwargs):
+        started.set()
+        await release.wait()
+        raise TimeoutError
+
+    mock_device.http_error = None
+    mock_device.repeater_conf = "ssid=Cam-Net\npass=secret123\n"
+    with patch(
+        "custom_components.icsee_ptz.wifi_repeater.WifiRepeaterCoordinator._request",
+        slow_probe,
+    ):
+        async_fire_time_changed_exact(hass, dt_util.utcnow() + timedelta(seconds=301))
+        await started.wait()
+        assert await hass.config_entries.async_unload(config_entry.entry_id)
+        release.set()
+        await hass.async_block_till_done()
+    requests = len(mock_device.http_requests)
+    async_fire_time_changed_exact(hass, dt_util.utcnow() + timedelta(seconds=700))
+    await hass.async_block_till_done()
+    assert len(mock_device.http_requests) == requests
+    assert hass.states.get("switch.garten_wi_fi_repeater") is None
+
+
+async def test_wifi_repeater(hass: HomeAssistant, mock_device, config_entry) -> None:
+    mock_device.repeater_conf = "ssid=Cam-Net\npass=secret123\n"
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert hass.states.get("switch.garten_wi_fi_repeater").state == "on"
+    assert hass.states.get("text.garten_wi_fi_repeater_name").state == "Cam-Net"
+    # a mask, never the password (the state is recorded and every user sees it)
+    assert hass.states.get("text.garten_wi_fi_repeater_password").state == "********"
+    requests = len(mock_device.http_requests)
+    await hass.services.async_call(  # the mask sent back unchanged: nothing is written
+        "text",
+        "set_value",
+        {"entity_id": "text.garten_wi_fi_repeater_password", "value": "********"},
+        blocking=True,
+    )
+    assert len(mock_device.http_requests) == requests
+    await hass.services.async_call(
+        "text",
+        "set_value",
+        {"entity_id": "text.garten_wi_fi_repeater_password", "value": "secret123="},
+        blocking=True,
+    )
+    assert mock_device.http_requests[-1] == ("PUT", "pass=secret123=\n")
+
+    await hass.services.async_call(
+        "switch",
+        "turn_off",
+        {"entity_id": "switch.garten_wi_fi_repeater"},
+        blocking=True,
+    )
+    assert mock_device.http_requests[-1] == ("PUT", "enabled=0\n")
+    assert hass.states.get("switch.garten_wi_fi_repeater").state == "off"
+
+    await hass.services.async_call(
+        "text",
+        "set_value",
+        {"entity_id": "text.garten_wi_fi_repeater_name", "value": "Cam-Net-2"},
+        blocking=True,
+    )
+    assert mock_device.repeater_conf == "pass=secret123=\nenabled=0\nssid=Cam-Net-2\n"
+    assert hass.states.get("text.garten_wi_fi_repeater_name").state == "Cam-Net-2"
+
+    with pytest.raises(ValueError):  # checked by Home Assistant (characters)
+        await hass.services.async_call(
+            "text",
+            "set_value",
+            {"entity_id": "text.garten_wi_fi_repeater_password", "value": "short"},
+            blocking=True,
+        )
+    with pytest.raises(ServiceValidationError):  # the camera counts bytes
+        await hass.services.async_call(
+            "text",
+            "set_value",
+            {"entity_id": "text.garten_wi_fi_repeater_name", "value": "ñ" * 20},
+            blocking=True,
+        )
+
+    # polled every 60 s
+    mock_device.repeater_conf = "ssid=Other\npass=secret123\nenabled=1\n"
+    async_fire_time_changed_exact(hass, dt_util.utcnow() + timedelta(seconds=61))
+    await hass.async_block_till_done()
+    assert hass.states.get("text.garten_wi_fi_repeater_name").state == "Other"
+    assert hass.states.get("switch.garten_wi_fi_repeater").state == "on"

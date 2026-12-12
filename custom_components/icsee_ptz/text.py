@@ -1,11 +1,11 @@
-"""The camera name shown on the video."""
+"""The camera name shown on the video, and the Wi-Fi repeater name and password."""
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
 
-from homeassistant.components.text import TextEntity, TextEntityDescription
+from homeassistant.components.text import TextEntity, TextEntityDescription, TextMode
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
@@ -15,6 +15,9 @@ from .const import CONF_CHANNEL_COUNT, DOMAIN
 from .coordinator import ICSeeConfigEntry
 from .device import CannotConnect, CommandFailed
 from .entity import ICSeeConfigEntity, ICSeeConfigEntityDescription, config_entities
+from .wifi_repeater import KEY_PASS, KEY_SSID, WifiRepeaterEntity
+
+PASSWORD_MASK = "********"  # 8 characters: a valid value for the length check
 
 PARALLEL_UPDATES = 1
 
@@ -46,7 +49,12 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data.coordinator
-    async_add_entities(config_entities(coordinator, (VIDEO_NAME,), VideoNameText))
+    entities: list[TextEntity] = config_entities(
+        coordinator, (VIDEO_NAME,), VideoNameText
+    )
+    if repeater := entry.runtime_data.wifi_repeater:
+        entities += [WifiRepeaterNameText(repeater), WifiRepeaterPasswordText(repeater)]
+    async_add_entities(entities)
 
 
 class VideoNameText(ICSeeConfigEntity, TextEntity):
@@ -92,3 +100,60 @@ class VideoNameText(ICSeeConfigEntity, TextEntity):
                     "ret": str(err.ret),
                 },
             ) from err
+
+
+class WifiRepeaterText(WifiRepeaterEntity, TextEntity):
+    """One key of the Wi-Fi repeater add-on config."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    @property
+    def native_value(self) -> str | None:
+        return self.coordinator.data.get(self.key)
+
+    async def async_set_value(self, value: str) -> None:
+        await self._async_write(value)
+
+    async def _async_write(self, value: str) -> None:
+        size = len(value.encode())  # the camera counts bytes
+        if not self._attr_native_min <= size <= self._attr_native_max or any(
+            c in value for c in "\r\n"
+        ):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="invalid_wifi_repeater_value",
+                translation_placeholders={
+                    "min": str(self._attr_native_min),
+                    "max": str(self._attr_native_max),
+                },
+            )
+        await self.coordinator.async_write({self.key: value})
+
+
+class WifiRepeaterNameText(WifiRepeaterText):
+    """The name (SSID) of the repeater network."""
+
+    key = KEY_SSID
+    _attr_translation_key = "wifi_repeater_name"
+    _attr_native_min = 1
+    _attr_native_max = 32
+
+
+class WifiRepeaterPasswordText(WifiRepeaterText):
+    """The WPA2 password of the repeater network."""
+
+    key = KEY_PASS
+    _attr_translation_key = "wifi_repeater_password"
+    _attr_mode = TextMode.PASSWORD
+    _attr_native_min = 8
+    _attr_native_max = 63
+
+    @property
+    def native_value(self) -> str | None:
+        """A mask, never the password: the state is in the recorder and visible to
+        every Home Assistant user (TextMode.PASSWORD only hides the input box)."""
+        return PASSWORD_MASK if self.coordinator.data.get(self.key) else None
+
+    async def async_set_value(self, value: str) -> None:
+        if value != PASSWORD_MASK:  # the mask sent back unchanged: keep the password
+            await self._async_write(value)

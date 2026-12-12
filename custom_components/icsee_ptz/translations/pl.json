@@ -159,6 +159,12 @@
     "text": {
       "video_name": {
         "name": "Tekst nazwy wideo"
+      },
+      "wifi_repeater_name": {
+        "name": "Nazwa wzmacniacza Wi-Fi"
+      },
+      "wifi_repeater_password": {
+        "name": "Hasło wzmacniacza Wi-Fi"
       }
     },
     "button": {
@@ -397,6 +403,9 @@
       },
       "sub_stream_audio": {
         "name": "Dźwięk pomocniczego strumienia"
+      },
+      "wifi_repeater": {
+        "name": "Wzmacniacz Wi-Fi"
       }
     },
     "select": {
@@ -750,6 +759,9 @@
     },
     "audio_convert_failed": {
       "message": "Nie udało się przekonwertować dźwięku dla głośnika kamery."
+    },
+    "invalid_wifi_repeater_value": {
+      "message": "Wartość musi mieć od {min} do {max} bajtów, bez znaków nowej linii."
     }
   },
   "issues": {

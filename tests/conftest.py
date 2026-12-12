@@ -13,6 +13,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.icsee_ptz.const import DOMAIN
+from custom_components.icsee_ptz.wifi_repeater import parse_conf
 from custom_components.icsee_ptz.device import (
     AuthFailed,
     CannotConnect,
@@ -67,6 +68,10 @@ class FakeDevice:
         self.async_force_frame = AsyncMock()
         self.async_remote_ctrl = AsyncMock()
         self.async_talk = AsyncMock()
+        # the Wi-Fi repeater add-on config served over HTTP (None: no add-on)
+        self.repeater_conf: str | None = None
+        self.http_error: BaseException | None = None  # raised by the next HTTP requests
+        self.http_requests: list[tuple[str, str | None]] = []
         self._alarm_callbacks: list = []
         self._connection_callbacks: list = []
 
@@ -97,6 +102,26 @@ class FakeDevice:
     def fire_alarm(self, what: dict[str, Any]) -> None:
         for cb in list(self._alarm_callbacks):
             cb(what)
+
+    async def http_request(self, method: str, body: str | None = None):
+        """Like the add-on web app's GET / PUT /addon/wifi-repeater."""
+        self.http_requests.append((method, body))
+        if self.offline:
+            raise TimeoutError
+        if self.http_error:
+            raise self.http_error
+        if self.repeater_conf is None:
+            return 404, ""
+        if method == "PUT":
+            new = parse_conf(body or "")
+            lines = [
+                line
+                for line in self.repeater_conf.splitlines()
+                if line and line.partition("=")[0] not in new
+            ]
+            lines += [f"{k}={v}" for k, v in new.items()]
+            self.repeater_conf = "".join(f"{line}\n" for line in lines)
+        return 200, self.repeater_conf
 
     # configs
     def _split(self, name: str) -> tuple[str, int | None]:
@@ -170,6 +195,10 @@ def mock_device(fake_device: FakeDevice):
         patch(
             "custom_components.icsee_ptz.config_flow.get_mac_address",
             return_value="b4:fb:e3:00:00:01",
+        ),
+        patch(
+            "custom_components.icsee_ptz.wifi_repeater.WifiRepeaterCoordinator._request",
+            side_effect=fake_device.http_request,
         ),
     ):
         yield fake_device

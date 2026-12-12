@@ -25,8 +25,8 @@ If you have one of these cameras, [`fw-addons/`](fw-addons) has add-ons for its 
 | G4-WR | Goke GK7202V300 |
 
 The add-ons include a root shell (telnet), RTSP, ONVIF, MQTT events, a web app, a higher frame rate, the full sensor
-view, digital zoom and faster Wi-Fi reconnection. You pick the ones you want; one script builds the image and another
-flashes it over the network, with the camera's own upgrade path. This integration works with or without them.
+view, digital zoom, faster Wi-Fi reconnection and a Wi-Fi repeater. You pick the ones you want; one script builds the
+image and another flashes it over the network, with the camera's own upgrade path. This integration works with or without them.
 
 A wrong flash can brick a camera, so read [the add-ons README](fw-addons/README.md) first.
 [`recovery-u-boot/`](recovery-u-boot) is how I brought an X2C-WR back over its serial port.
@@ -307,6 +307,7 @@ Entities only appear if the camera supports them.
 | Restarts (abnormal) | sensor | How often the camera restarted because its video stopped. |
 | Restarts (network loss) | sensor | How often the camera restarted because the network was lost. |
 | Siren | siren | The camera's built-in alarm siren. |
+| Wi-Fi repeater / name / password | switch/text | On / off, network name and WPA2 password of the [Wi-Fi repeater add-on](fw-addons/shared/wifi-repeater). Only on cameras with that add-on and the web app add-on (on port 80), for an entry that logs in as admin; polled every minute. The password's state is a mask (`********`), never the password. |
 | **Security** | | |
 | RTSP server | switch | The camera's RTSP video server (port 554). Needed for the camera entities. |
 | Cloud access (P2P) | switch | The XMEye/ICSee cloud connection that lets the apps reach the camera from anywhere. Turn it off if you only use it at home. |

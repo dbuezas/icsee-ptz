@@ -157,6 +157,12 @@
     "text": {
       "video_name": {
         "name": "Video: Name (Text)"
+      },
+      "wifi_repeater_name": {
+        "name": "WLAN-Repeater: Name"
+      },
+      "wifi_repeater_password": {
+        "name": "WLAN-Repeater: Passwort"
       }
     },
     "button": {
@@ -392,6 +398,9 @@
       },
       "sub_stream_audio": {
         "name": "Substream: Audio"
+      },
+      "wifi_repeater": {
+        "name": "WLAN-Repeater"
       }
     },
     "select": {
@@ -745,6 +754,9 @@
     },
     "audio_convert_failed": {
       "message": "Der Ton konnte nicht für den Kameralautsprecher umgewandelt werden."
+    },
+    "invalid_wifi_repeater_value": {
+      "message": "Der Wert muss {min} bis {max} Bytes lang sein, ohne Zeilenumbrüche."
     }
   },
   "issues": {

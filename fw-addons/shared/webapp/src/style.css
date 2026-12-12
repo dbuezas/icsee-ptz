@@ -27,18 +27,18 @@ input:focus,select:focus{outline:2px solid var(--acc);outline-offset:-1px}
 .err{color:var(--bad);margin:0}
 p{margin:0}
 /* login: fills the viewport too, scrolls inside if a keyboard leaves no room */
-.login{height:var(--h,100dvh);overflow:auto;display:grid;place-items:center;padding:16px}
+.login{height:100dvh;overflow:auto;display:grid;place-items:center;padding:16px}
 .login form{width:min(340px,100%);padding:24px;display:grid;gap:12px}
 .login h1{margin:0;font-size:20px}
 .login label:not(.row){display:grid;gap:4px}
 /* password field with the show/hide eye inside it, on the right */
-.login .pw{position:relative;display:grid}
-.login .pw input{padding-right:var(--c)}
-.login .pw button{position:absolute;right:0;top:0;color:var(--dim)}
+.pw{position:relative;display:grid}
+.pw input{padding-right:var(--c)}
+.pw button{position:absolute;right:0;top:0;color:var(--dim)}
 .login .hint{font-size:12px}
 .row{display:flex;gap:8px;align-items:center;min-height:var(--c)}
 /* the app: header + body, exactly the visible viewport, safe areas (notch) kept free */
-.app{height:var(--h,100dvh);display:grid;grid-template-rows:auto minmax(0,1fr);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.app{height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 header{display:flex;gap:8px;align-items:center;padding:6px 8px 6px 14px;border-bottom:1px solid var(--line);background:var(--card);min-width:0}
 header b,.model{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:520px){.model{display:none}}

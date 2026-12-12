@@ -10,14 +10,8 @@ import { Toast, Icon } from "./ui";
 import { get, str } from "./json";
 
 // An app, not a page: the layout fills the visible viewport exactly and never scrolls; only the settings pane does.
-// --h follows the visual viewport, so the layout also shrinks above an on-screen keyboard.
-const vv = window.visualViewport;
-const fit = () => {
-  if (vv && vv.scale < 1.01) document.documentElement.style.setProperty("--h", vv.height + "px");
-  scrollTo(0, 0);
-};
-vv?.addEventListener("resize", fit);
-fit();
+// An on-screen keyboard covers the page instead of resizing it (interactive-widget=resizes-visual): the layout keeps
+// its size and orientation (no switch to side by side while typing), and the browser moves the view to the field.
 
 // "Add to Home Screen": a manifest made here (a data URL; no extra file on the camera) with an inline SVG icon
 const ICON = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#4c8dff"/><rect x="10" y="20" width="32" height="24" rx="5" fill="#fff"/><path d="M44 28l10-6v20l-10-6z" fill="#fff"/></svg>');

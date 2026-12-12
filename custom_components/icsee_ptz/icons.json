@@ -168,6 +168,9 @@
       },
       "sub_stream_audio": {
         "default": "mdi:microphone"
+      },
+      "wifi_repeater": {
+        "default": "mdi:wifi-plus"
       }
     },
     "select": {
@@ -466,6 +469,12 @@
     "text": {
       "video_name": {
         "default": "mdi:format-text"
+      },
+      "wifi_repeater_name": {
+        "default": "mdi:wifi-settings"
+      },
+      "wifi_repeater_password": {
+        "default": "mdi:form-textbox-password"
       }
     }
   },

@@ -7,9 +7,17 @@
  *
  *   wsdvrip [port [page.htm]]        default port 80
  *
+ * Add-on settings: GET /addon/NAME returns an add-on's config file (key=value lines); PUT /addon/NAME with
+ * key=value lines sets those keys and keeps the others. Only add-ons that install /usr/share/addon-conf/NAME (its
+ * content: the config file's path) can be reached. Both need "Authorization: Basic base64(admin:HASH)", HASH being
+ * the Sofia hash of the admin password (what the page keeps after login): wsdvrip checks it with a real DVRIP login
+ * to the local Sofia. The web app and the Home Assistant integration use this; the add-on itself just rereads its
+ * file, which stays the single source of truth.
+ *
  * One process, no threads, poll(). Up to MAXC connections. Minimal RFC 6455: handshake,
  * binary/continuation frames, masking, ping/pong, close.
  */
+#define _GNU_SOURCE /* strcasestr */
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -17,11 +25,14 @@
 #include <poll.h>
 #include <signal.h>
 #include <stdint.h>
+#include <stdio.h> /* only for rename(): no stdio buffers are used */
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/uio.h>
+#include <time.h>
 #include <unistd.h>
 
 #define MAXC 4
@@ -124,9 +135,149 @@ static int wsframe(int fd, int op, const unsigned char *p, size_t n)
 	return 0;
 }
 
+/* ---- add-on settings (see the top comment) */
+#ifndef ADDON_CONF_DIR
+#define ADDON_CONF_DIR "/usr/share/addon-conf/" /* a test build in RAM can point elsewhere */
+#endif
+static int b64dec(const char *s, int n, char *o)
+{
+	static const char T[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	int len = 0, bits = 0;
+	uint32_t acc = 0;
+	for (int i = 0; i < n && s[i] != '='; i++) {
+		const char *f = s[i] ? strchr(T, s[i]) : NULL;
+		if (!f) return -1;
+		acc = acc << 6 | (f - T); bits += 6;
+		if (bits >= 8) { bits -= 8; o[len++] = acc >> bits; if (len > 60) return -1; }
+	}
+	o[len] = 0;
+	return len;
+}
+
+static int readn(int fd, unsigned char *p, size_t n)
+{
+	while (n) {
+		ssize_t r = recv(fd, p, n, 0);
+		if (r <= 0) return -1;
+		p += r; n -= r;
+	}
+	return 0;
+}
+
+/* Is this admin's password hash? One DVRIP login to the local Sofia tells (it blocks this single-threaded loop, so
+ * short timeouts, and a good hash is remembered for 5 min: Home Assistant asks every minute). A Sofia hash is 8
+ * characters of [0-9A-Za-z]; anything else is refused before it gets near the login's JSON. */
+static int sofia_login_ok(const char *hash)
+{
+	static char good[9];
+	static time_t good_until;
+	if (strlen(hash) != 8 || strspn(hash, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") != 8) return 0;
+	if (!strcmp(hash, good) && time(NULL) < good_until) return 1;
+	int ok = 0, fd = socket(AF_INET, SOCK_STREAM, 0);
+	struct timeval tv = {2, 0};
+	struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(DVRIP_PORT), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+	if (fd < 0) return 0;
+	setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+	setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+	unsigned char m[20 + 160] = {255};
+	char *e = stpcpy((char *)m + 20, "{\"EncryptType\":\"MD5\",\"LoginType\":\"DVRIP-Web\",\"PassWord\":\"");
+	e = stpcpy(stpcpy(e, hash), "\",\"UserName\":\"admin\"}\n");
+	size_t bl = e - (char *)(m + 20) + 1; /* + the 0 byte */
+	m[14] = 1000 & 255; m[15] = 1000 >> 8;
+	for (int i = 0; i < 4; i++) m[16 + i] = bl >> (8 * i);
+	if (!connect(fd, (struct sockaddr *)&a, sizeof a) && !sendall(fd, m, 20 + bl) && !readn(fd, m, 20)) {
+		size_t rl = m[16] | m[17] << 8 | (size_t)m[18] << 16 | (size_t)m[19] << 24;
+		char r[1024];
+		if (rl < sizeof r && !readn(fd, (unsigned char *)r, rl)) {
+			r[rl] = 0;
+			char *ret = strstr(r, "\"Ret\"");
+			ret = ret ? strchr(ret, ':') : NULL;
+			int v = ret ? atoi(ret + 1) : 0;
+			ok = v == 100 || v == 515; /* the codes the integration takes as OK */
+		}
+	}
+	close(fd);
+	if (ok) strcpy(good, hash), good_until = time(NULL) + 300;
+	return ok;
+}
+
+static void reply(struct conn *k, const char *status, const char *body, size_t n)
+{
+	char h[200], *e = stpcpy(stpcpy(h, "HTTP/1.1 "), status);
+	e = stpcpy(e, "\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nContent-Length: ");
+	e = utoa(n, e);
+	e = stpcpy(e, "\r\nConnection: close\r\n\r\n");
+	if (!sendall(k->c, h, e - h) && n) sendall(k->c, body, n);
+}
+
+static int keylen(const char *l) { return strcspn(l, "=\r\n"); } /* the key of a "key=value" line */
+static char *nextline(char *l) { l += strcspn(l, "\n"); return *l ? l + 1 : l; }
+
+/* GET or PUT /addon/NAME; req: the headers, body: blen bytes */
+static void addon(struct conn *k, char *req, int put, char *body, size_t blen)
+{
+	char *name = req + 11, *sp = strchr(name, ' '); /* after "GET /addon/" or "PUT /addon/" */
+	if (!sp || sp == name || sp - name > 32) return reply(k, "404 Not Found", 0, 0);
+	for (char *c = name; c < sp; c++)
+		if (!((*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '-')) return reply(k, "404 Not Found", 0, 0);
+	char marker[96], path[128], *me = stpcpy(marker, ADDON_CONF_DIR);
+	memcpy(me, name, sp - name);
+	me[sp - name] = 0;
+	int f = open(marker, O_RDONLY), n = f < 0 ? -1 : read(f, path, sizeof path - 6);
+	if (f >= 0) close(f);
+	if (n <= 0) return reply(k, "404 Not Found", 0, 0);
+	path[n] = 0;
+	path[strcspn(path, "\r\n")] = 0;
+
+	char *au = strcasestr(req, "\r\nAuthorization: Basic "), cred[64]; /* header names: any case */
+	if (!au || b64dec(au + 23, strcspn(au + 23, "\r\n"), cred) < 0 || strncmp(cred, "admin:", 6) ||
+	    !sofia_login_ok(cred + 6))
+		return reply(k, "401 Unauthorized", 0, 0);
+
+	static char cur[4096], out[8192];
+	f = open(path, O_RDONLY);
+	n = f < 0 ? 0 : read(f, cur, sizeof cur - 1);
+	if (f >= 0) close(f);
+	cur[n < 0 ? 0 : n] = 0;
+	if (!put) return reply(k, "200 OK", cur, strlen(cur));
+
+	/* merge: every key=value line of the body sets its key; the file's other lines stay */
+	body[blen] = 0;
+	char *o = out;
+	for (char *l = cur; *l; l = nextline(l)) {
+		int kl = keylen(l), ll = strcspn(l, "\r\n"), set = 0;
+		if (!ll) continue;
+		for (char *b = body; *b; b = nextline(b))
+			if (keylen(b) == kl && b[kl] == '=' && !strncmp(b, l, kl)) set = 1;
+		if (!set && o + ll + 1 < out + sizeof out) { memcpy(o, l, ll); o += ll; *o++ = '\n'; }
+	}
+	for (char *b = body; *b; b = nextline(b)) {
+		int bl = strcspn(b, "\r\n"), kl = keylen(b);
+		if (!bl || kl >= bl || b[kl] != '=' || o + bl + 1 >= out + sizeof out) continue;
+		memcpy(o, b, bl); o += bl; *o++ = '\n';
+	}
+	char tmp[140];
+	stpcpy(stpcpy(tmp, path), ".new");
+	f = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+	int bad = f < 0 || write(f, out, o - out) != o - out || fsync(f);
+	if (f >= 0 && close(f)) bad = 1;
+	if (bad || rename(tmp, path)) return reply(k, "500 Write Failed", 0, 0);
+	reply(k, "200 OK", out, o - out);
+}
+
 static void http(struct conn *k)
 {
 	char *req = (char *)k->in, *key = strstr(req, "Sec-WebSocket-Key:");
+	int put = !strncmp(req, "PUT /addon/", 11);
+	if (put || !strncmp(req, "GET /addon/", 11)) {
+		char *end = strstr(req, "\r\n\r\n") + 4, *cl = strcasestr(req, "\r\nContent-Length:");
+		size_t blen = cl && cl < end ? strtoul(cl + 17, NULL, 10) : 0;
+		if (blen > 2048) { reply(k, "413 Too Large", 0, 0); return drop(k); }
+		if ((size_t)(k->n - (end - req)) < blen) return; /* the body is not all here yet */
+		end[-2] = 0; /* the headers end here; the body follows */
+		addon(k, req, put, end, blen);
+		return drop(k);
+	}
 	if (!key) { /* plain GET: the page, or 404 */
 		int f = page ? open(page, O_RDONLY) : -1;
 		struct stat st;
@@ -235,7 +386,7 @@ int main(int argc, char **argv)
 				k->n += r;
 				if (!k->ws) {
 					k->in[k->n] = 0;
-					if (strstr((char *)k->in, "\r\n\r\n")) http(k);
+					if (strstr((char *)k->in, "\r\n\r\n")) http(k); /* again on more data while a PUT body is incomplete */
 					else if (k->n >= BUF - 1) drop(k);
 				} else if (wsin(k)) drop(k);
 			}
