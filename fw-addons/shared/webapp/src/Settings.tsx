@@ -19,16 +19,14 @@ const sharpness = (b: Binding): Binding => [() => num(b[0]()) & 0xff, (v, delay)
 // an ability flag in SystemFunction.OtherFunction ("0x00000000" and 0 are off)
 const can = (k: string): boolean => { const v = get(device()?.fn, "OtherFunction", k); return !!v && v !== "0x00000000" && v !== "0"; };
 const whiteLight = (): boolean => can("SupportCameraWhiteLight") || can("SupportDoubleLightBoxCamera");
-// the DayNightColor modes this camera offers, as in the HA integration (select.py _day_night_options), plus the current
-// one. 4 is left out on the R80X30-PQ: there Sofia's light thread then takes almost all the CPU and the camera hangs.
+// the DayNightColor modes this camera offers, as in the HA integration (select.py _day_night_options), plus the current one
 const dayNightOptions = (cur: number): [number, string][] => {
-  const r80 = str(device()?.info.HardWare).includes("R80X30");
   const names: Record<number, string> = {
     0: whiteLight() ? "Auto, starlight (no lights)" : "Auto (infrared at night)", 1: "Always color (no infrared)",
     2: "Always black & white", 3: "Auto, two lights (white light by its mode)", 4: "Auto, full color with white light",
     5: "Auto, infrared light", 6: "License plate" };
   const v = [0, 1, 2];
-  if (can("SupportSoftPhotosensitive") || whiteLight()) v.push(...(r80 ? [5] : [4, 5]));
+  if (can("SupportSoftPhotosensitive") || whiteLight()) v.push(4, 5);
   if (whiteLight()) v.push(3);
   if (cur in names && !v.includes(cur)) v.push(cur);
   return v.sort().map((n) => [n, names[n] ?? String(n)]);

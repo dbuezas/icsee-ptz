@@ -87,9 +87,6 @@ def _day_night_options(
     values = [0, 1, 2]
     if coordinator.ability(OTHER + "SupportSoftPhotosensitive") or has_white_light:
         values += [4, 5]
-    # On the XM530 R80X30-PQ, mode 4 makes Sofia's white light thread take almost all the CPU and the camera hangs
-    if "R80X30" in str(coordinator.system_info.get("HardWare", "")):
-        values.remove(4)
     if coordinator.ability("Camera.SupportIntellDoubleLight") or has_white_light:
         values.append(3)
     if (current := _hex(value)) in DAY_NIGHT and current not in values:
