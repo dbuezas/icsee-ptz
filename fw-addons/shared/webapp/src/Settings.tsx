@@ -16,6 +16,41 @@ const ret = (j: Json): { Ret?: number } => ({ Ret: num(obj(j).Ret) });
 // Acutance packs two bytes (factory 0x0F08): the low byte is the sharpness, 0..15; the high byte stays
 const sharpness = (b: Binding): Binding => [() => num(b[0]()) & 0xff, (v, delay) => b[1]((num(b[0]()) & 0xff00) | Number(v), delay), b[2]];
 
+// an ability flag in SystemFunction.OtherFunction ("0x00000000" and 0 are off)
+const can = (k: string): boolean => { const v = get(device()?.fn, "OtherFunction", k); return !!v && v !== "0x00000000" && v !== "0"; };
+const whiteLight = (): boolean => can("SupportCameraWhiteLight") || can("SupportDoubleLightBoxCamera");
+// the DayNightColor modes this camera offers, as in the HA integration (select.py _day_night_options), plus the current
+// one. 4 is left out on the R80X30-PQ: there Sofia's light thread then takes almost all the CPU and the camera hangs.
+const dayNightOptions = (cur: number): [number, string][] => {
+  const r80 = str(device()?.info.HardWare).includes("R80X30");
+  const names: Record<number, string> = {
+    0: whiteLight() ? "Auto, starlight (no lights)" : "Auto (infrared at night)", 1: "Always color (no infrared)",
+    2: "Always black & white", 3: "Auto, two lights (white light by its mode)", 4: "Auto, full color with white light",
+    5: "Auto, infrared light", 6: "License plate" };
+  const v = [0, 1, 2];
+  if (can("SupportSoftPhotosensitive") || whiteLight()) v.push(...(r80 ? [5] : [4, 5]));
+  if (whiteLight()) v.push(3);
+  if (cur in names && !v.includes(cur)) v.push(cur);
+  return v.sort().map((n) => [n, names[n] ?? String(n)]);
+};
+
+function WhiteLight() {
+  const modes: [string, string][] = [["Close", "Off"], ["KeepOpen", "Always on"], ["Auto", "Auto (at night)"], ["Timing", "Schedule"], ["Intelligent", "On motion"]];
+  return (
+    <Show when={whiteLight()}>
+      <h3>White light</h3>
+      <Editor load={() => needCam().get("Camera.WhiteLight")} save={(d) => needCam().set("Camera.WhiteLight", d).then(ret)}>
+        {(_, b) => (
+          <>
+            <Pick label="Mode" b={b("WorkMode")} options={can("NotSupportAutoAndIntelligent") ? modes.slice(0, 2) : modes} />
+            <Num label="Brightness" range min={1} max={100} b={b("Brightness")} />
+          </>
+        )}
+      </Editor>
+    </Show>
+  );
+}
+
 function Image() {
   return (
     <>
@@ -26,7 +61,7 @@ function Image() {
           <>
             <Check label="Flip" b={hexFlag(b("PictureFlip"))} />
             <Check label="Mirror" b={hexFlag(b("PictureMirror"))} />
-            <Pick label="Day / night" num b={hexFlag(b("DayNightColor"))} options={[[0, "Auto"], [1, "Always color"], [2, "Always black & white"]]} />
+            <Pick label="Day / night" num b={hexFlag(b("DayNightColor"))} options={dayNightOptions(hx(b("DayNightColor")[0]()))} />
             <Check label="Anti-flicker" b={hexFlag(b("RejectFlicker"))} />
             <Check label="Slow shutter (halves fps in low light)" b={slowShutter(b("EsShutter"))} />
             <Check label="Backlight comp." b={hexFlag(b("BLCMode"))} />
@@ -39,6 +74,7 @@ function Image() {
         );
       }}
     </Editor>
+    <WhiteLight />
     <h3>Color</h3>
     <Editor load={() => needCam().get("AVEnc.VideoColor")} save={(d) => needCam().set("AVEnc.VideoColor", d).then(ret)}>
       {(_, bb) => {
