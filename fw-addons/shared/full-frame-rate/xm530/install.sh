@@ -11,6 +11,7 @@ if [ -f "$L" ]; then
   grep -q 'full-frame-rate.sh vi_buff' "$L" || { echo "ERROR: VI_BUFF edit failed"; exit 1; }
 fi
 A="$TREE/bin/app.sh"
-[ "$(grep -c '^/usr/bin/Sofia$' "$A")" = 1 ] || { echo "ERROR: $A has no single /usr/bin/Sofia line"; exit 1; }
-awk '$0 == "/usr/bin/Sofia" { print "/usr/bin/full-frame-rate.sh" } { print }' "$A" > "$A.new"
+# the Sofia line may already pipe Sofia's output into lights-only-when-watched's lightsd
+[ "$(grep -cE '^/usr/bin/Sofia( |$)' "$A")" = 1 ] || { echo "ERROR: $A has no single /usr/bin/Sofia line"; exit 1; }
+awk '/^\/usr\/bin\/Sofia( |$)/ { print "/usr/bin/full-frame-rate.sh" } { print }' "$A" > "$A.new"
 mv "$A.new" "$A"; chmod 755 "$A"

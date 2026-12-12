@@ -1,24 +1,23 @@
 /* lightsd: the lights-only-when-watched add-on (README.md). At night the camera's main program turns on the infrared
  * (and white) lights; lightsd keeps them off while no one watches the video and nothing is written to the SD card.
  *
- *   lightsd [conf]        default /mnt/mtd/lights-only-when-watched.conf
+ *   /usr/bin/Sofia 2>&1 | lightsd [conf]        (app.sh; default conf /mnt/mtd/lights-only-when-watched.conf)
  *
- * Every 100 ms it reads:
- * - watched: the IP packets the camera itself sent (forwarded and loopback packets left out) in the last second.
- *   Video is at least one packet a frame, 30 to 100 a second; with no viewer the camera sends 1 to 3 a second, 12
- *   at most (Home Assistant's polls, MQTT, NTP). Every way of watching counts: RTSP, DVRIP, the web app, the phone
- *   app.
- * - recording: the sectors written to an SD card (/proc/diskstats) went up.
- * And once a second the config file: enabled=0 turns the add-on off (the lights work as stock); pins=86,87 sets the
- * light pins (default: the board's, from gpio.h). A missing file means on. The lights are kept off from idle_s
- * (default 3) seconds after the last of these, while the add-on is on, so a stream that stalls for a moment does not
- * turn them off.
+ * Watched: Sofia itself says so. It writes "First Monitor Video" when the first viewer starts a stream (main or sub;
+ * DVRIP, so Home Assistant, the phone app on the LAN and the rtsp add-on, or Sofia's own RTSP) and "None Monitor
+ * Video" when the last one leaves. lightsd reads Sofia's output and passes every byte on unchanged to its own output
+ * (dvrHelper's pipe, which logs it), so Sofia's log stays as it was. Snapshots do not count. Without a pipe on its
+ * input (started by hand) lightsd counts the camera as watched, so the lights work as stock.
+ * Recording: the sectors written to an SD card (/proc/diskstats) went up; read every 100 ms.
+ * Once a second the config file: enabled=0 turns the add-on off (the lights work as stock); pins=86,87 sets the light
+ * pins (default: the board's, from gpio.h). A missing file means on. The lights are kept off from idle_s (default 3)
+ * seconds after the last viewer left or the last write, while the add-on is on.
  *
  * The main program stays the single source of truth for what the lights should do (it decides day or night):
  * lightsd never writes a light's on/off value. It only takes the light's pin away from the main program (the pin
  * becomes an input, so the light goes off) and gives it back (an output again, with the value the main program last
  * wrote). Checked every 100 ms, so a light the main program turns on while the camera is not watched is off again
- * within 0.1 s.
+ * within 0.1 s. When Sofia ends (its output closes), lightsd gives the pins back and exits, and app.sh goes on.
  */
 #include <fcntl.h>
 #include <signal.h>
@@ -26,11 +25,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/select.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
 #define CONF "/mnt/mtd/lights-only-when-watched.conf"
-#define WATCH_PKTS 25 /* packets in 1 s: watched */
+#define FIRST "First Monitor Video" /* Sofia: the first viewer started */
+#define NONE "None Monitor Video"   /* Sofia: the last viewer left */
 
 /* ---- reading /proc ------------------------------------------------------------------------------------------- */
 static int slurp(const char *path, char *buf, int size)
@@ -43,33 +45,6 @@ static int slurp(const char *path, char *buf, int size)
 	close(fd);
 	buf[n] = 0;
 	return n;
-}
-
-/* IP packets the camera sent itself (OutRequests), less those on loopback */
-static unsigned long sent_packets(void)
-{
-	static char buf[4096];
-	unsigned long out = 0, lo = 0;
-	if (slurp("/proc/net/snmp", buf, sizeof buf) > 0) {
-		char *v = strstr(buf, "\nIp: "); /* the second "Ip:" line has the numbers */
-		if (v) {
-			v += 5;
-			for (int i = 0; i < 9 && v; i++) /* OutRequests is the 10th number */
-				v = strchr(v, ' '), v = v ? v + 1 : v;
-			if (v)
-				out = strtoul(v, 0, 10);
-		}
-	}
-	if (slurp("/proc/net/dev", buf, sizeof buf) > 0) {
-		char *v = strstr(buf, "lo:");
-		if (v) {
-			v += 3;
-			for (int i = 0; i < 9; i++) /* rx: bytes packets errs drop fifo frame compressed multicast; tx: bytes packets */
-				strtoul(v, &v, 10);
-			lo = strtoul(v, 0, 10);
-		}
-	}
-	return out - lo;
 }
 
 /* sectors written to SD cards (whole disks mmcblkN) */
@@ -213,6 +188,28 @@ static double now(void)
 	return t.tv_sec + t.tv_nsec / 1e9;
 }
 
+/* passes Sofia's output on; an error (no reader) is ignored, so Sofia never notices lightsd */
+static void forward(const char *p, int n)
+{
+	while (n > 0) {
+		int w = write(1, p, n);
+		if (w <= 0)
+			return;
+		p += w, n -= w;
+	}
+}
+
+/* the last of Sofia's two messages in text: 1 first, 0 none, -1 neither */
+static int last_message(const char *text)
+{
+	const char *f = 0, *z = 0, *p;
+	for (p = text; (p = strstr(p, FIRST)); p++)
+		f = p;
+	for (p = text; (p = strstr(p, NONE)); p++)
+		z = p;
+	return !f && !z ? -1 : f > z;
+}
+
 int main(int argc, char **argv)
 {
 	const char *conf_path = argc > 1 ? argv[1] : CONF;
@@ -220,25 +217,52 @@ int main(int argc, char **argv)
 		return 1;
 	signal(SIGTERM, on_term); /* killed: give the pins back first, or a light stays off until the next day/night change */
 	signal(SIGINT, on_term);
-	unsigned long sent[10], last_sd = sd_written(); /* sent[]: the packet counter of the last 10 ticks */
-	for (int i = 0; i < 10; i++)
-		sent[i] = sent_packets();
-	double busy_until = now() + 60; /* lights as stock for the first minute after boot */
+	signal(SIGPIPE, SIG_IGN);
+	struct stat st;
+	int piped = !fstat(0, &st) && S_ISFIFO(st.st_mode), watched = !piped;
+	static char buf[4096];
+	int keep = 0; /* the end of the last read, kept in buf: a message may be split between two reads */
+	unsigned long last_sd = sd_written();
+	double busy_until = 0, next = now();
 	struct conf c = read_conf(conf_path);
-	for (unsigned tick = 0; !stop; tick++) {
-		usleep(100000);
+	for (unsigned tick = 0; !stop;) {
 		double t = now();
-		unsigned long s = sent_packets(), w = sd_written();
-		if (s - sent[tick % 10] >= WATCH_PKTS || w != last_sd) /* sent[tick % 10]: 1 s ago */
-			busy_until = t + c.idle_s;
-		sent[tick % 10] = s;
-		last_sd = w;
-		if (tick % 10 == 0) { /* at boot /mnt/custom may not be mounted yet: the board is looked up every time */
-			c = read_conf(conf_path);
-			pins_set(*c.pins ? c.pins : board_pins());
+		if (t >= next) {
+			unsigned long w = sd_written();
+			if (watched || w != last_sd)
+				busy_until = t + c.idle_s;
+			last_sd = w;
+			if (tick++ % 10 == 0) { /* at boot /mnt/custom may not be mounted yet: the board is looked up every time */
+				c = read_conf(conf_path);
+				pins_set(*c.pins ? c.pins : board_pins());
+			}
+			pins_apply(c.enabled && t >= busy_until);
+			pins_learn(t);
+			next = t + 0.1;
 		}
-		pins_apply(c.enabled && t >= busy_until);
-		pins_learn(t);
+		fd_set r;
+		FD_ZERO(&r);
+		if (piped)
+			FD_SET(0, &r);
+		struct timeval tv = {0, (long)((next - now()) * 1e6)};
+		if (tv.tv_usec < 0)
+			tv.tv_usec = 0;
+		if (select(piped, &r, 0, 0, &tv) <= 0 || !FD_ISSET(0, &r))
+			continue;
+		int n = read(0, buf + keep, sizeof buf - 1 - keep);
+		if (n <= 0)
+			break; /* Sofia ended */
+		forward(buf + keep, n);
+		n += keep;
+		buf[n] = 0;
+		int m = last_message(buf);
+		if (m >= 0) {
+			watched = m;
+			if (m)
+				busy_until = now() + c.idle_s; /* on now, not at the next tick */
+		}
+		keep = n < 17 ? n : 17; /* shorter than both messages, so none is seen twice */
+		memmove(buf, buf + n - keep, keep);
 	}
 	pins_set(""); /* gives back every pin it holds */
 	return 0;

@@ -8,17 +8,20 @@ Without the lights the night image is black, so motion and person detection see 
 
 ## How it works
 
-`lightsd` checks every 100 ms:
+- **Watched:** Sofia (the camera's main program) says so itself. It writes `First Monitor Video` to its output
+  when the first viewer starts a stream, and `None Monitor Video` when the last one leaves. That covers the main
+  and the sub stream, over DVRIP (Home Assistant, the phone app on the LAN, the [`rtsp`](../../xm530/rtsp/README.md)
+  add-on) and over Sofia's own RTSP server (checked on the X2C-WR and the R80X30-PQ). Snapshots do not count, and
+  neither does the amount of traffic. Not checked: the phone app over the cloud.
+- **Recording:** the sectors written to an SD card (`/proc/diskstats`) went up; checked every 100 ms.
 
-- **Watched:** the camera itself sent at least 25 IP packets in the last second. Video is at least one packet a
-  frame, so a stream sends 30 to 100 a second; with no viewer the camera sends 1 to 3, 12 at most (Home
-  Assistant's polls, MQTT, NTP). Every way of watching counts: RTSP, DVRIP, the web app, the phone app (a telnet
-  session too). Packets the camera forwards (the `wifi-repeater` add-on) and loopback packets do not count.
-- **Recording:** the sectors written to an SD card (`/proc/diskstats`) went up.
+`install.sh` changes the `/usr/bin/Sofia` line of `app.sh` to `/usr/bin/Sofia 2>&1 | /usr/bin/lightsd`.
+`lightsd` passes every byte on unchanged to `dvrHelper` (which logs it to `/var/sofia.log`), so nothing else
+changes. When Sofia ends, `lightsd` gives the pins back and exits, and `app.sh` goes on as before. If `lightsd`
+dies, Sofia keeps running (it handles `SIGPIPE`); only its log stops until the next boot.
 
-The lights are kept off from `idle_s` seconds after the last of these, and during the first minute after boot they
-work as stock. On the X2C-WR the infrared was on before `ffmpeg` got the first frame of the RTSP stream (1.8 s after
-it opened it), and off 3 s after the stream ended. No false turn-on in 3 idle minutes.
+The lights are kept off from `idle_s` seconds after the last viewer left or the last SD write. A viewer turns them
+on within 0.1 s of Sofia's message.
 
 The camera's main program stays the single source of truth for the lights: it still decides day or night and
 writes each light's on/off value. `lightsd` never changes that value. It only takes a lit pin away from the main
