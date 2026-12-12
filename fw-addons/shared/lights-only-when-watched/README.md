@@ -43,11 +43,17 @@ the [`wifi-repeater`](../wifi-repeater/README.md#setup) add-on.
 | Camera | Lights | Pins |
 |---|---|---|
 | X2C-WR | infrared | GPIO 86 |
+| G4-WR | infrared | not possible: the LEDs switch on by themselves, from their own light sensor |
 
-The pins are in [`pins.h`](pins.h), per board (the `Device` name in `/mnt/custom/CustomConfig/Device.json`). On
-an unknown board `lightsd` exits and the lights work as stock. On the XM530 each GPIO has a 32-bit register at
-`0x10020000 + 4 * n`: bit 10 enables the output, bit 11 is its value.
+On the G4-WR no output pin changes when the infrared comes on (only an input, GPIO 57, the light sensor that App
+reads), its two PWM outputs do not drive the LEDs, colour mode (IR-cut filter in) leaves them on, and App has no code for
+an infrared LED, only for the IR-cut
+filter. So `build.sh` refuses the add-on for the Goke.
 
-To find a light's pin on a new board, log the GPIO registers (`devmem` in a loop, or a small C poller on
-`/dev/mem`) while covering the lens until the lights come on. The light's pin goes from `0x400` to `0xC00` and
-stays there; the IR-cut filter's two pins only pulse for about 0.2 s.
+The pins are in [`gpio.h`](gpio.h), per board (the `Hardware` name in `/mnt/custom/ProductDefinition`), or in
+`pins=` in the config file (for example `pins=86`), which wins. On a board with no known pins `lightsd` only keeps
+its log.
+
+To find a light's pin on a new board: cover the lens until the lights come on, then read `/var/run/lightsd.log`.
+It has every output pin that changed level and kept it for 2 s or more (`123 gpio 86 on`). The IR-cut filter's
+pins only pulse for about 0.2 s and the PTZ motors' pins switch every few tens of ms, so they rarely show up.
