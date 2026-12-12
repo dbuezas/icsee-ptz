@@ -40,16 +40,16 @@ class ICSeeEntity(CoordinatorEntity[ICSeeCoordinator]):
                 name=f"{entry.title} {channel}",
             )
         else:
+            mac = entry.data.get(CONF_MAC)
             self._attr_device_info = DeviceInfo(
                 identifiers={(DOMAIN, serial)},
+                connections={(CONNECTION_NETWORK_MAC, mac)} if mac else set(),
                 name=entry.title,
                 model=info.get("DeviceModel") or info.get("HardWare"),
                 hw_version=info.get("HardWare"),
                 sw_version=info.get("SoftWareVersion"),
                 serial_number=serial,
             )
-            if mac := entry.data.get(CONF_MAC):
-                self._attr_device_info["connections"] = {(CONNECTION_NETWORK_MAC, mac)}
 
     @property
     def available(self) -> bool:
