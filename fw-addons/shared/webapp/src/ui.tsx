@@ -1,4 +1,17 @@
 import { createSignal, For, Show, type JSX } from "solid-js";
+import { auth } from "./state";
+
+// What the camera last said for each section, in RAM, per login (a new login starts empty; nothing is stored in the
+// browser). A section shown again starts from it at once, with no "Loading...", and is read again from the camera.
+const seen = new WeakMap<object, Map<string, unknown>>();
+const store = (): Map<string, unknown> | undefined => {
+  const a = auth();
+  if (!a) return undefined;
+  if (!seen.has(a)) seen.set(a, new Map());
+  return seen.get(a);
+};
+export const cached = <T,>(key: string): T | undefined => store()?.get(key) as T | undefined;
+export const remember = <T,>(key: string, v: T): T => { store()?.set(key, v); return v; };
 
 // ---- toast (one signal)
 const [msg, setMsg] = createSignal<{ text: string; bad: boolean } | null>(null);
@@ -105,16 +118,23 @@ export function Button(p: { class?: string; onClick: () => unknown; children?: J
 // want vs have, plus the outcome of the last save of that path.
 export type Bind = (...path: (string | number)[]) => Binding;
 export function Editor(p: {
+  id: string; // the cache key (see cached())
   load: () => Promise<Json>;
   save: (want: Json, have: Json | undefined) => Promise<{ Ret?: number } | void>;
   children: (want: () => Json | undefined, b: Bind) => JSX.Element;
 }) {
-  const [want, setWant] = createSignal<Json>();
-  const [have, setHave] = createSignal<Json>();
+  const [want, setWant] = createSignal<Json | undefined>(cached<Json>(p.id));
+  const [have, setHave0] = createSignal<Json | undefined>(cached<Json>(p.id));
+  const setHave = (d: Json) => setHave0(() => remember(p.id, d));
   const [marks, setMarks] = createSignal<Record<string, Mark>>({}); // path -> "saved" | "failed"
   const [err, setErr] = createSignal("");
   let busy = false, timer: ReturnType<typeof setTimeout> | undefined;
-  const load = () => p.load().then((d) => { setHave(() => d); setWant(() => d); }, (x: unknown) => setErr(x instanceof Error ? x.message : String(x)));
+  // a fresh read replaces the form only where the user has no change on its way to the camera
+  const load = () => p.load().then((d) => {
+    const pending = busy || !same(want(), have());
+    setHave(d);
+    if (!pending) setWant(() => d);
+  }, (x: unknown) => { if (want() === undefined) setErr(x instanceof Error ? x.message : String(x)); });
   void load();
   const mark = (paths: string[], m?: Mark) => setMarks((o) => {
     const c = { ...o };
@@ -128,13 +148,14 @@ export function Editor(p: {
     const paths = diff(h, w);
     try {
       const r = await p.save(w, h);
-      setHave(() => w);
+      setHave(w);
       mark(paths, "saved");
       setTimeout(() => setMarks((o) => { const c = { ...o }; for (const k of paths) if (c[k] == "saved") delete c[k]; return c; }), 1500);
       if (r?.Ret == 603) toast("Saved; applies after a reboot");
     } catch (x) {
       mark(paths, "failed");
       toast(x instanceof Error ? x.message : String(x), true);
+      setWant(() => have()); // drop the failed change, then read what the camera really has
       await load();
     }
     busy = false;

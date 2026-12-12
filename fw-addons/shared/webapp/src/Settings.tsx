@@ -1,7 +1,7 @@
 import { createSignal, For, Show, type JSX } from "solid-js";
 import { auth, cam, device, needCam } from "./state";
 import { MSG, wsUrl } from "./dvrip";
-import { Editor, Check, Num, Pick, Row, Button, Pw, toast, type Binding, type Json } from "./ui";
+import { Editor, Check, Num, Pick, Row, Button, Pw, toast, cached, remember, type Binding, type Json } from "./ui";
 import { arr, get, hx, isObj, num, obj, str, type JsonObj } from "./json";
 import { PtzOptions } from "./Ptz";
 import Backup from "./Backup";
@@ -39,7 +39,7 @@ function WhiteLight() {
   return (
     <Show when={whiteLight()}>
       <h3>White light</h3>
-      <Editor load={() => needCam().get("Camera.WhiteLight")} save={(d) => needCam().set("Camera.WhiteLight", d).then(ret)}>
+      <Editor id="Camera.WhiteLight" load={() => needCam().get("Camera.WhiteLight")} save={(d) => needCam().set("Camera.WhiteLight", d).then(ret)}>
         {(_, b) => (
           <>
             <Pick label="Mode" b={b("WorkMode")} options={can("NotSupportAutoAndIntelligent") ? modes.slice(0, 2) : modes} />
@@ -54,7 +54,7 @@ function WhiteLight() {
 function Image() {
   return (
     <>
-    <Editor load={() => needCam().get("Camera.Param")} save={(d) => needCam().set("Camera.Param", d).then(ret)}>
+    <Editor id="Camera.Param" load={() => needCam().get("Camera.Param")} save={(d) => needCam().set("Camera.Param", d).then(ret)}>
       {(_, bb) => {
         const b = (...k: string[]) => bb(0, ...k);
         return (
@@ -76,7 +76,7 @@ function Image() {
     </Editor>
     <WhiteLight />
     <h3>Color</h3>
-    <Editor load={() => needCam().get("AVEnc.VideoColor")} save={(d) => needCam().set("AVEnc.VideoColor", d).then(ret)}>
+    <Editor id="AVEnc.VideoColor" load={() => needCam().get("AVEnc.VideoColor")} save={(d) => needCam().set("AVEnc.VideoColor", d).then(ret)}>
       {(_, bb) => {
         const c = (k: string) => bb(0, 0, "VideoColorParam", k); // channel 0, first time section
         return (
@@ -112,7 +112,7 @@ function Video() {
     return { enc, cap, max: get(loc, "VideoFormat") == "NTSC" ? 30 : 25 };
   };
   return (
-    <Editor load={load} save={(d) => needCam().set("Simplify.Encode", get(d, "enc") ?? null).then(ret)}>
+    <Editor id="Video" load={load} save={(d) => needCam().set("Simplify.Encode", get(d, "enc") ?? null).then(ret)}>
       {(d, bb) => (
         <For each={STREAMS}>
           {([k, title, st]) => {
@@ -164,7 +164,7 @@ function Overlay() {
     if (JSON.stringify(get(d, "w")) != JSON.stringify(get(old, "w"))) return c.set("AVEnc.VideoWidget", get(d, "w") ?? null).then(ret);
   };
   return (
-    <Editor load={load} save={save}>
+    <Editor id="Device" load={load} save={save}>
       {(d, b) => (
         <>
           <Check label="Show time" b={b("w", 0, "TimeTitleAttribute", "EncodeBlend")} />
@@ -184,8 +184,10 @@ const runTime = (h: Json | undefined): string => { const m = hx(h); return `${Ma
 
 function Device() {
   // network: the WiFi config, its live status, and the wired config (eth0 is often unused)
-  const [net, setNet] = createSignal<{ wired: JsonObj; wifi: JsonObj | null; link: JsonObj | null }>({ wired: {}, wifi: null, link: null });
-  const [time, setTime] = createSignal("");
+  type Net = { wired: JsonObj; wifi: JsonObj | null; link: JsonObj | null };
+  const [net, setNet0] = createSignal<Net>(cached<Net>("net") ?? { wired: {}, wifi: null, link: null });
+  const [time, setTime0] = createSignal(cached<string>("time") ?? "");
+  const setNet = (n: Net) => setNet0(remember("net", n)), setTime = (t: string) => setTime0(remember("time", t));
   const refresh = () => {
     const c = needCam();
     void Promise.all([c.get("NetWork.NetCommon").catch((): Json => ({})), c.get("NetWork.Wifi").catch((): Json => null),
@@ -239,7 +241,8 @@ function Device() {
 // Its section is shown only if the firmware has the add-on (GET answers 200). The file on the camera is the truth:
 // every reply replaces `conf`, and a switch is put back to it after each save.
 function addonConf(name: string) {
-  const [conf, setConf] = createSignal<Record<string, string> | null>(null);
+  const [conf, setConf0] = createSignal<Record<string, string> | null>(cached("addon:" + name) ?? null);
+  const setConf = (c: Record<string, string>) => setConf0(remember("addon:" + name, c));
   const [busy, setBusy] = createSignal(false), [msg, setMsg] = createSignal({ t: "", bad: false });
   const req = async (body?: string): Promise<Record<string, string>> => {
     // admin with the password hash the page keeps after login (the only login the server takes)
