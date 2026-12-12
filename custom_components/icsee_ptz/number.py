@@ -226,6 +226,20 @@ NUMBERS: tuple[ICSeeNumberEntityDescription, ...] = (
     _color("Saturation", "image_saturation"),
     _color("Hue", "image_hue"),
     ICSeeNumberEntityDescription(
+        # Acutance packs two bytes (factory 0x0F08); the low byte is the sharpness, 0..15: measured on an R80X30-PQ,
+        # picture grain 0.9 at 0, 3.8 at 8, 11.7 at 15. The high byte stays as it is.
+        key="image_sharpness",
+        translation_key="image_sharpness",
+        config="AVEnc.VideoColor",
+        path=(0, "VideoColorParam", "Acutance"),
+        native_min_value=0,
+        native_max_value=15,
+        native_step=1,
+        to_value=lambda raw: float(int(raw) & 0xFF),
+        to_raw=lambda value: 0x0F00 | int(value),
+        entity_category=EntityCategory.CONFIG,
+    ),
+    ICSeeNumberEntityDescription(
         key="anti_fog_level",
         translation_key="anti_fog_level",
         config="Camera.ClearFog",
@@ -308,6 +322,8 @@ NUMBERS: tuple[ICSeeNumberEntityDescription, ...] = (
     _param("noise_reduction_night", "Night_nfLevel", 0, 5),
     _param("gain", ("GainParam", "Gain"), 0, 100),
     _param("exposure_sensitivity", "AeSensitivity", 1, 10),
+    # the auto exposure's target brightness (XM SDK SDK_CameraParam ElecLevel; factory 50)
+    _param("exposure_target", "ElecLevel", 0, 100),
     ICSeeNumberEntityDescription(
         # XM SDK header: BroadTrends = wide dynamic range {AutoGain, Gain}
         key="wdr_level",

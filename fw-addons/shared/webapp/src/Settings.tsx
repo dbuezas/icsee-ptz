@@ -13,8 +13,12 @@ const slowShutter = (b: Binding): Binding => [() => hx(b[0]()) != 0, (v, delay) 
 // the save result the Editor reads: Ret 603 = saved, applies after a reboot
 const ret = (j: Json): { Ret?: number } => ({ Ret: num(obj(j).Ret) });
 
+// Acutance packs two bytes (factory 0x0F08): the low byte is the sharpness, 0..15; the high byte stays
+const sharpness = (b: Binding): Binding => [() => num(b[0]()) & 0xff, (v, delay) => b[1]((num(b[0]()) & 0xff00) | Number(v), delay), b[2]];
+
 function Image() {
   return (
+    <>
     <Editor load={() => needCam().get("Camera.Param")} save={(d) => needCam().set("Camera.Param", d).then(ret)}>
       {(_, bb) => {
         const b = (...k: string[]) => bb(0, ...k);
@@ -26,6 +30,8 @@ function Image() {
             <Check label="Anti-flicker" b={hexFlag(b("RejectFlicker"))} />
             <Check label="Slow shutter (halves fps in low light)" b={slowShutter(b("EsShutter"))} />
             <Check label="Backlight comp." b={hexFlag(b("BLCMode"))} />
+            <Pick label="White balance" num b={hexFlag(b("WhiteBalance"))} options={[[0, "Auto"], [1, "Indoor"], [2, "Outdoor"]]} />
+            <Num label="Target brightness" range min={0} max={100} b={b("ElecLevel")} />
             <Num label="AE sensitivity" range min={1} max={10} b={b("AeSensitivity")} />
             <Num label="Noise red. day" range min={0} max={5} b={b("Day_nfLevel")} />
             <Num label="Noise red. night" range min={0} max={5} b={b("Night_nfLevel")} />
@@ -33,6 +39,22 @@ function Image() {
         );
       }}
     </Editor>
+    <h3>Color</h3>
+    <Editor load={() => needCam().get("AVEnc.VideoColor")} save={(d) => needCam().set("AVEnc.VideoColor", d).then(ret)}>
+      {(_, bb) => {
+        const c = (k: string) => bb(0, 0, "VideoColorParam", k); // channel 0, first time section
+        return (
+          <>
+            <Num label="Brightness" range min={0} max={100} b={c("Brightness")} />
+            <Num label="Contrast" range min={0} max={100} b={c("Contrast")} />
+            <Num label="Saturation" range min={0} max={100} b={c("Saturation")} />
+            <Num label="Hue" range min={0} max={100} b={c("Hue")} />
+            <Num label="Sharpness" range min={0} max={15} b={sharpness(c("Acutance"))} />
+          </>
+        );
+      }}
+    </Editor>
+    </>
   );
 }
 

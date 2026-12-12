@@ -244,6 +244,19 @@ SELECTS: tuple[ICSeeSelectEntityDescription, ...] = (
         entity_category=EntityCategory.CONFIG,
     ),
     ICSeeSelectEntityDescription(
+        # XM SDK header (SDK_CameraParam WhiteBalance): 0 auto, 1 indoor, 2 outdoor
+        key="white_balance",
+        translation_key="white_balance",
+        config="Camera.Param",
+        path=("WhiteBalance",),
+        value_map={
+            "0x00000000": "auto",
+            "0x00000001": "indoor",
+            "0x00000002": "outdoor",
+        },
+        entity_category=EntityCategory.CONFIG,
+    ),
+    ICSeeSelectEntityDescription(
         key="image_style",
         translation_key="image_style",
         config="Camera.ParamEx",
