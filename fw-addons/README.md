@@ -12,6 +12,18 @@ one script flashes it over the network with the camera's own upgrade path.
 | R80X30-PQ (`XM530_R80X30-PQ_8M`) | XM530 | the official firmware, `all.bin` | [`xm530/README.md`](xm530/README.md) |
 | G4-WR (`IPC_GK7202V300_G4-WR_S38`) | Goke GK7202V300 | a dump of its `/usr` partition | [`goke/README.md`](goke/README.md) |
 
+### Recommended add-ons per camera
+
+The add-ons I run on my own cameras. `telnet` is for developers: a way back in if an add-on misbehaves.
+
+| Camera | Add-ons |
+|---|---|
+| X2C-WR | `rtsp` `onvif` `mqtt-onvif-events` `full-sensor-view` `digital-zoom` `webapp` `full-frame-rate` `wifi-repeater` `lights-only-when-watched`, `telnet` (for devs) |
+| R80X30-PQ | `faster-wifi-reconnection` `mqtt-onvif-events` `webapp` `full-frame-rate` `wifi-repeater` `lights-only-when-watched`, `telnet` (for devs) |
+| G4-WR | `full-frame-rate` `webapp` `wifi-repeater` `light-pins`, `telnet` (for devs) |
+
+On the XM530 cameras I also build with `REPLACE_VOICE=male` (male voice prompts, see [`xm530/voices/`](xm530/voices/README.md)).
+
 **Read the chip's README before the first flash.** On the XM530 cameras, an add-on image only goes on a camera after
 one complete flash of the matching official firmware; anything else can leave a camera in a reboot loop.
 
