@@ -39,6 +39,8 @@ class ICSeeNumberEntityDescription(
 
     to_value: Callable[[Any], float] = float
     to_raw: Callable[[float], Any] = int
+    # instead of to_raw, for a field that packs other bits: (value, current raw) -> new raw
+    merge_raw: Callable[[float, Any], Any] | None = None
     # more fields that get the same raw value (e.g. right speaker volume)
     also_paths: tuple[tuple[str | int, ...], ...] = ()
     max_fn: Callable[[ICSeeCoordinator, int], float] | None = None
@@ -236,7 +238,7 @@ NUMBERS: tuple[ICSeeNumberEntityDescription, ...] = (
         native_max_value=15,
         native_step=1,
         to_value=lambda raw: float(int(raw) & 0xFF),
-        to_raw=lambda value: 0x0F00 | int(value),
+        merge_raw=lambda value, raw: (int(raw or 0x0F00) & 0xFF00) | int(value),
         entity_category=EntityCategory.CONFIG,
     ),
     ICSeeNumberEntityDescription(
@@ -453,7 +455,10 @@ class ICSeeNumber(ICSeeConfigEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         desc = self.entity_description
-        raw = desc.to_raw(value)
+        if desc.merge_raw:
+            raw = desc.merge_raw(value, self.config_value)
+        else:
+            raw = desc.to_raw(value)
         if desc.config == "Simplify.Encode" and desc.path[-1] == "FPS":
             self._check_budget(raw)
         fields = {desc.path: raw}

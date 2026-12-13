@@ -19,7 +19,9 @@ const sharpness = (b: Binding): Binding => [() => num(b[0]()) & 0xff, (v, delay)
 // an ability flag in SystemFunction.OtherFunction ("0x00000000" and 0 are off)
 const can = (k: string): boolean => { const v = get(device()?.fn, "OtherFunction", k); return !!v && v !== "0x00000000" && v !== "0"; };
 const whiteLight = (): boolean => can("SupportCameraWhiteLight") || can("SupportDoubleLightBoxCamera");
-// the DayNightColor modes this camera offers, as in the HA integration (select.py _day_night_options), plus the current one
+// the DayNightColor modes this camera offers, plus the current one. As in the HA integration (select.py
+// _day_night_options), except that HA also offers 3 on a camera with the Camera.SupportIntellDoubleLight ability,
+// which the page does not read (none of my cameras has it).
 const dayNightOptions = (cur: number): [number, string][] => {
   const names: Record<number, string> = {
     0: whiteLight() ? "Auto, starlight (no lights)" : "Auto (infrared at night)", 1: "Always color (no infrared)",
@@ -162,7 +164,7 @@ function Overlay() {
     if (JSON.stringify(get(d, "w")) != JSON.stringify(get(old, "w"))) return c.set("AVEnc.VideoWidget", get(d, "w") ?? null).then(ret);
   };
   return (
-    <Editor id="Device" load={load} save={save}>
+    <Editor id="Overlay" load={load} save={save}>
       {(d, b) => (
         <>
           <Check label="Show time" b={b("w", 0, "TimeTitleAttribute", "EncodeBlend")} />
