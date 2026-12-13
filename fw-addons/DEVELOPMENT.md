@@ -158,8 +158,10 @@ wsdvrip [PORT [PAGE]]     # default port 80
 wsdvrip 80 /usr/share/webapp/index.htm
 ```
 
-- A plain `GET` (no `Upgrade`) gets `PAGE`; without `PAGE` it answers 404.
-- One process, no threads, `poll()`. Up to 4 connections (the page uses 2: commands and video); more get `503`.
+- A plain `GET` (no `Upgrade`) gets `PAGE`; without `PAGE` it answers 404. `GET /addons`, `GET /ports` and
+  `GET`/`PUT /addon/NAME` are handled too (below).
+- One process, no threads, `poll()`. Up to 6 connections (two pages open use two each: commands and video; plus room
+  for short HTTP requests from Home Assistant); more get `503`.
 - Minimal RFC 6455: handshake, masked client frames up to 16 KB, binary out, ping/pong, close. A viewer that stops
   reading for 10 s is dropped.
 - No login of its own for the bridge: it only reaches what DVRIP already offers, and DVRIP asks for the password.
@@ -181,10 +183,23 @@ cc -O2 -o wsdvrip wsdvrip.c        # for the Mac (forwards to the Mac's own 127.
 - Only add-ons that install `/usr/share/addon-conf/NAME` (it holds the file's path) are reachable. See the top of
   `wsdvrip.c`.
 
+### Open ports API
+
+`GET /ports` returns every port open to the network, as the camera's own kernel lists them, one `proto port program`
+line per port (`tcp 554 rtspd`), TCP first then by port. `wsdvrip` reads the listening TCP sockets and the
+unconnected UDP ones from `/proc/net/{tcp,tcp6,udp,udp6}` (skipping loopback), finds each socket's inode among the
+`/proc/PID/fd/*` links (`socket:[INODE]`), and names it from `/proc/PID/comm` (`?` for a kernel socket with no
+process). No login: it lists only port numbers and program names, no payload. The Device tab shows it, with a guess
+of what each known port is. Unknown ports (e.g. 23000, the XM cloud agent; see `../DVRIP-MANUAL.md`) show too.
+
 ### Video
 
 - **Fast start.** The stream starts with `OPForceIframe` (msg 1562, in-band on the video connection), so the first
   picture does not wait for the next key frame. The players ask for one again when they have to skip ahead.
+- **Sound** (`src/audio.ts`). The video connection also carries G.711 audio frames (`0x1FA`, codec byte `0x0E` =
+  A-law, 8 kHz) when "Audio" is on for the stream; `monitor` passes them to `onSound`. The speaker button makes a
+  `SoundPlayer` that decodes A-law and plays it with the Web Audio API, scheduling each frame 0.15 s ahead and
+  resetting if it falls behind or too far ahead. Off at each page load: a browser starts audio only after a click.
 - **WebCodecs player** (`src/sinks.ts`), used where the browser offers it (https or localhost pages): `VideoDecoder`
   onto a canvas, each frame drawn as soon as it is decoded; skips to a key frame when more than 3 frames wait. Lag:
   frames waiting x frame time.
