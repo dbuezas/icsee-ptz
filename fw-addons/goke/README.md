@@ -1,16 +1,16 @@
 # Goke G4-WR camera
 
-For `IPC_GK7202V300_G4-WR_S38` (DVRIP `SystemInfo`), firmware `V5.00.R02.000759LJ`, BuildTime 2022-05-09. Not every
-Xiongmai WiFi camera is an XM530: this one has a **Goke GK7202V300** (ARM EABI5 32-bit), another kernel, other
-drivers, and its main program is `App`, not Sofia. The XM530 add-ons and tools in [`../xm530/`](../xm530/README.md) do
-not apply to it; the ones in [`../shared/`](../shared) do.
+For `IPC_GK7202V300_G4-WR_S38` (DVRIP `SystemInfo`), firmware `V5.00.R02.000759LJ`, BuildTime 2022-05-09. This
+camera has a **Goke GK7202V300** (ARM 32-bit), not an XM530: another kernel, other drivers, and its main program is
+`App`, not Sofia. The add-ons in [`../shared/`](../shared) apply to it; the ones in [`../xm530/`](../xm530/README.md) do
+not.
 
 ## Add-ons and tools here
 
 | | What |
 |---|---|
 | [`full-frame-rate`](../shared/full-frame-rate/README.md) | add-on (shared with the XM530 cameras): 25 fps instead of 12, and a real 1080P main stream size; also as an SD-card variant, no flashing |
-| [`light-pins`](light-pins/README.md) | add-on: the web app's light pins panel (infrared LED pin, IR-cut filter by hand) |
+| [`light-pins`](light-pins/README.md) | add-on: the web app's light pins panel (IR-cut filter by hand) |
 | [`telnet-sd/`](telnet-sd/README.md) | the telnet add-on started from an SD card, with no flashing: the way in on a stock camera |
 | `xmpack.py` | builds the `all.bin` for this camera (`../build.sh` uses it) |
 | `build_web.sh` | the web partition without the old plugin UI, and a page that sends the browser to the web app |
@@ -30,10 +30,9 @@ TELNET_PASS=... ../build.sh mtd2_usr.bin telnet full-frame-rate webapp
 The image holds only `/usr`. The camera's own DVRIP upgrade takes it, writes it and reboots, as on the XM530
 cameras. With these three add-ons it fits, with some room left.
 
-The web app takes port 80; move `App`'s own web server to port 81 once ([`../shared/webapp/README.md`](../shared/webapp/README.md#the-add-on)).
-The web partition can also lose the old plugin UI (optional), with a small page instead that sends the browser to the
-web app on port 80. `App`'s web server sends only about 16 KB of a file, so it could not serve the 64 KB web app page
-itself:
+The web app takes port 80; move `App`'s own web server to port 81 once ([`../shared/webapp/README.md`](../shared/webapp/README.md#install)).
+Optionally, the web partition can lose the old plugin UI, with a small page instead that sends the browser to the
+web app on port 80 (`App`'s web server sends only about 16 KB of a file, too little for the web app page):
 
 ```sh
 ./build_web.sh STOCK_WEB_DIR web.sqfs     # STOCK_WEB_DIR = unsquashfs of the stock web partition (mtd3)

@@ -27,7 +27,7 @@ Mode `720` is the default because it looks best overall: the whole view, and in 
 crops. Without noise reduction the dark picture is two to three times grainier. In the dark, from cleanest to
 grainiest: `crop720`, `crop720up1080`, `720`, `1080` at 720P, `1080` at 1080P.
 
-## How it works
+## Internals
 
 - **The isp:** in mode `1080`, a copy patched in RAM is mounted over `/usr/bin/isp` at boot
   (`isp_nr_off`, from `isp_nr_off.c`). 9 instructions force the isp's own "memory saver" path, so it does not
@@ -50,11 +50,10 @@ grainiest: `crop720`, `crop720up1080`, `720`, `1080` at 720P, `1080` at 1080P.
   It changes nothing unless the camera is an X2C-WR and every original line is exactly the stock one. What it did is
   in `/var/full-sensor-view.log`.
 - **The memory split** (`mem=`) is a kernel boot argument. Sofia sets it from `Mem` and reboots, but its own reboot
-  hung the camera once, so `full-sensor-view.sh` writes it first (`armbenv`) and reboots before Sofia starts. One try per value
-  (`/mnt/mtd/full-sensor-view.memtry`): if it does not take, it goes on and leaves it to Sofia. A mode change costs one extra
-  reboot. With `mem=18M` (14 MB video) Linux ran out of memory and killed Sofia as soon as a client connected.
-
-## Why the noise reduction cannot be switched on and off live
-
-The memory split (`mem=`) is fixed when the kernel boots, and the isp reserves the noise reduction buffers when it
-starts. Restarting the isp alone hangs the video. So the noise reduction changes only with the mode, at a reboot.
+  can hang the camera, so `full-sensor-view.sh` writes it first (`armbenv`) and reboots before Sofia starts. One try
+  per value (`/mnt/mtd/full-sensor-view.memtry`): if it does not take, it goes on and leaves it to Sofia. A mode change
+  costs one extra reboot. `mem=18M` is too small: Linux runs out of memory and kills Sofia as soon as a client
+  connects.
+- **No live noise reduction switch:** the memory split is fixed when the kernel boots, the isp reserves the noise
+  reduction buffers when it starts, and restarting the isp alone hangs the video. So the noise reduction changes only
+  with the mode, at a reboot.

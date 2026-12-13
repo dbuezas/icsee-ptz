@@ -9,14 +9,12 @@ says where the X2C-WR one comes from.
 > ## An add-on image goes on a camera only after one COMPLETE flash of the matching firmware
 >
 > An add-on image replaces **only `/usr`**. The kernel, romfs and custom partitions stay whatever the camera already
-> has, and `/usr` only works with the build it was made for. Any mix of two builds is a **frankenfirmware**: that is
-> exactly what put an X2C-WR in a reboot loop ([`../../recovery-u-boot/README.md`](../../recovery-u-boot/README.md)).
+> has, and `/usr` only works with the build it was made for. A mix of two builds can leave the camera in a reboot loop
+> (the way back is then [`../../recovery-u-boot/`](../../recovery-u-boot/README.md)).
 >
-> ### LOOKING AT THE VERSION AND THE DATE IS NOT ENOUGH. NEVER.
-> **What the camera reports is NOT proof of what is in its flash.** The version string, the build date, the hardware
-> name, `SystemInfo`, the firmware line in the app: none of it tells which build the kernel, romfs and custom really
-> are. Vendors reuse version strings and dates, so two different builds can report the same ones. No check of reported
-> values makes a partial flash safe, and no script can: the only proof is a complete flash I did myself.
+> **What the camera reports is NOT proof of what is in its flash.** Version string, build date, hardware name,
+> `SystemInfo`, the firmware line in the app: vendors reuse them, so two different builds can report the same ones. No
+> check of reported values makes a partial flash safe. The only proof is a complete flash you did yourself.
 >
 > ### The two valid ways
 > Both end with every partition coming from ONE official `all.bin`:
@@ -24,10 +22,10 @@ says where the X2C-WR one comes from.
 > - **A. Flash the original, then the mod.** First the complete official `all.bin` (every partition). Then the add-on
 >   image built from that same file with `../build.sh`.
 > - **B. Flash the complete mod in one go.** `COMPLETE=1 ../build.sh ...` keeps every partition of the official
->   `all.bin` in the image and swaps only `user` for my build. Flash that whole image.
+>   `all.bin` in the image and swaps only `user` for the new build. Flash that whole image.
 >
-> After A or B, that camera is known, and later builds from the same official file can go on as they are (only
-> `/usr`). Keep a note, outside the camera, of which official file each camera got its complete flash from.
+> After A or B, later builds from the same official file can go on as they are (only `/usr`). Keep a note, outside the
+> camera, of which official file each camera got its complete flash from.
 > A complete flash also writes u-boot and the kernel, so **a power cut during it can brick the camera**: do it only
 > with a way back (serial access to u-boot, see `../../recovery-u-boot/`), and never cut power.
 
@@ -42,14 +40,13 @@ says where the X2C-WR one comes from.
   from u-boot with [`../../recovery-u-boot/flash_user.py`](../../recovery-u-boot/README.md).
 
 `pack_ota.py` (called by `build.sh`) swaps only `user-x.cramfs.img` in the official `all.bin`, recomputes the XM
-`InstallDesc` CRC (XM's own algorithm, reversed from Sofia), and keeps every other member. With `--user-only` (the
-default of `build.sh`) the image's upgrade command burns only `user`.
+`InstallDesc` CRC, and keeps every other member. With `--user-only` (the default of `build.sh`) the image's upgrade
+command burns only `user`.
 
 ## Making room
 
-The stock `/usr` nearly fills its partition (on the X2C-WR 4,512 of 4,544 KB, compressed), so every add-on needs room
-made first. `make_room.sh` (run by `build.sh` on XM530 firmware) has three options for it. Sizes measured on the
-X2C-WR, compressed as in the image:
+The stock `/usr` nearly fills its partition, so every add-on needs room made first. `make_room.sh` (run by `build.sh`
+on XM530 firmware) has three options for it. Sizes on the X2C-WR, compressed as in the image:
 
 | Option | What it does | Room it makes |
 |---|---|---|
@@ -57,9 +54,8 @@ X2C-WR, compressed as in the image:
 | `REPLACE_VOICE=female` or `male` | Replaces the English prompts with shorter ones of mine ([`voices/`](voices/README.md)). | about 90 KB more |
 | `CLEAN=1` | Removes stock extras that nothing on the camera starts. | 16 KB (X2C-WR), 296 KB (R80X30-PQ) |
 
-**`REPLACE_VOICE` saves a lot of room for nothing lost:** the same 17 messages, said in fewer words by a clearer voice
-(about 90 KB less). It is often what makes one more add-on fit. It needs `KEEP_LANG=english` (the
-default) and a camera set to English, because Sofia picks the files by the camera's language.
+`REPLACE_VOICE` loses nothing: the same 17 messages in fewer words, and often what makes one more add-on fit. It needs
+`KEEP_LANG=english` (the default) and a camera set to English, because Sofia picks the files by the camera's language.
 
 `CLEAN=1` removes the factory test tools (`sbin/WifiTest_iw`, `sbin/iperf-arm`), the R80X30-PQ's `bin/debug` daemon and
 its old web page (`/usr/web`, the stock plugin UI), and the USB-camera modules (`lib/modules/modules_uvc`). Each is
@@ -71,5 +67,4 @@ digital-zoom, webapp and full-frame-rate), the X2C-WR image fits, with some room
 ## R80X30-PQ: never set the sub stream to VGA
 
 The R80X30-PQ offers VGA (640x480) for its sub stream, but its video input driver refuses it (`VI: too large size` in
-`dmesg`) and Sofia dies within a second; the camera reboots and comes back with the old size (VGA is never saved).
-It happens with the stock firmware too (tested with every add-on off). Use CIF or D1 for the sub stream.
+`dmesg`): Sofia dies and the camera reboots with the old size. The stock firmware does it too. Use CIF or D1.

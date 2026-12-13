@@ -1,8 +1,8 @@
 # Firmware add-ons for XM/Sofia (iCSee) WiFi cameras
 
 Add-ons for the firmware of cheap Xiongmai WiFi PTZ cameras (the ones used with the iCSee app): a root shell, a web
-app, RTSP, ONVIF, MQTT events, a higher frame rate and more. One script builds an image with the add-ons I pick, and
-one script flashes it over the network with the camera's own upgrade path.
+app, RTSP, ONVIF, MQTT events, a higher frame rate, a Wi-Fi repeater and more. `build.sh` builds an image with the
+add-ons you pick, and `flash_ota.py` flashes it over the network with the camera's own upgrade path.
 
 ## Supported cameras
 
@@ -52,11 +52,14 @@ export TELNET_PASS=my-telnet-password      # the telnet add-on has no default pa
 ./flash_ota.py out/official_20231008+telnet+webapp+full-sensor-view+full-frame-rate_all.bin 192.168.1.10 --pass CAMERA_PASSWORD
 ```
 
-`build.sh` also writes `out/<firmware>+<add-ons>.user`, the bare `/usr` image, for a flash over serial.
-`flash_ota.py` exits 0 once the camera acknowledged the last packet (the camera then writes the image and reboots by
-itself), 1 on failure.
+`build.sh` also writes `out/<firmware>+<add-ons>.user`, the bare `/usr` image, for a flash over serial
+([`recovery-u-boot/`](../recovery-u-boot/README.md)). `flash_ota.py` exits 0 once the camera acknowledged the last
+packet (the camera then writes the image and reboots by itself), 1 on failure.
 
 **Keep `telnet` in every image.** If an add-on misbehaves after a flash, telnet is the way back in.
+
+To go back to stock: on the XM530 cameras, flash the official `all.bin`; on the G4-WR, the original `/usr` dump
+packed with `goke/xmpack.py` ([`goke/README.md`](goke/README.md#flash-with-the-vendor-upgrader-from-the-sd-card-fallback)).
 
 ## Add-ons
 
@@ -64,19 +67,19 @@ itself), 1 on failure.
 |---|---|---|
 | [`telnet`](shared/telnet/README.md) | all | Root shell over telnet, with its own password, and `xfer`, a file transfer through it. |
 | [`webapp`](shared/webapp/README.md) | all | A web app on port 80: live video, PTZ joystick, digital zoom, settings, config backup. No plugin. |
-| [`faster-wifi-reconnection`](xm530/faster-wifi-reconnection/README.md) | XM530 | Retries a failed WiFi join after 3 s instead of waiting out `wpa_supplicant`'s timeouts and penalties. |
+| [`faster-wifi-reconnection`](xm530/faster-wifi-reconnection/README.md) | XM530 | Retries a WiFi join that gets no key message within 1 s, instead of waiting out `wpa_supplicant`'s timeouts and penalties; logs the joins. |
 | [`onvif`](xm530/onvif/README.md) | XM530 | ONVIF server with PTZ, so an NVR can find and move the camera. |
 | [`rtsp`](xm530/rtsp/README.md) | XM530 | RTSP server that relays the camera's own video and audio, for firmware that has none. |
 | [`mqtt-onvif-events`](xm530/mqtt-onvif-events/README.md) | XM530 | Motion and person alarms to MQTT (with Home Assistant discovery) and to ONVIF events. |
 | [`full-sensor-view`](xm530/full-sensor-view/README.md) | X2C-WR | The whole sensor instead of a 720p window scaled up: 720p with 3D noise reduction (default), or real 1080p. |
 | [`digital-zoom`](xm530/digital-zoom/README.md) | X2C-WR | Live digital zoom up to 1.5x, done in the chip's scaler, driven by the PTZ zoom buttons of any app. |
-| [`wifi-repeater`](shared/wifi-repeater/README.md) | X2C-WR, R80X30-PQ, G4-WR | The camera repeats its Wi-Fi as a second network, on the same LAN: clients get home addresses, `.local` names work. |
-| [`full-frame-rate`](shared/full-frame-rate/README.md) | R80X30-PQ, X2C-WR, G4-WR | 25 fps instead of about 12. It picks the fix for the camera's chip: on the XM530 a second video buffer, so the main stream stops dropping every other frame; on the G4-WR the sensor at 25 fps, and a real 1080P main stream size. |
+| [`wifi-repeater`](shared/wifi-repeater/README.md) | all | The camera repeats its Wi-Fi as a second network, on the same LAN: clients get home addresses, `.local` names work. |
+| [`full-frame-rate`](shared/full-frame-rate/README.md) | all | 25 fps instead of about 12 on the main stream; on the G4-WR also a real 1080P main stream size. |
 | [`lights-only-when-watched`](shared/lights-only-when-watched/README.md) | X2C-WR, R80X30-PQ | At night the infrared and white lights stay off while no one watches the video and nothing is recorded to the SD card. |
-| [`light-pins`](goke/light-pins/README.md) | G4-WR | The web app's light pins panel (the XM530 cameras get it from `lights-only-when-watched`): the infrared LED pin and the IR-cut filter by hand. |
+| [`light-pins`](goke/light-pins/README.md) | G4-WR | The web app's light pins panel (the XM530 cameras get it from `lights-only-when-watched`): the IR-cut filter by hand. |
 
-The XM530 add-ons were only tested on XM530 cameras. Most of them only speak DVRIP to the camera's main program, so
-they may work on the Goke too; `build.sh` refuses them there until someone tests them and moves them to `shared/`.
+`build.sh` refuses the XM530 add-ons on the Goke. Most of them only speak DVRIP to the camera's main program, so they
+may work there too, but they are untested on it.
 
 Passwords:
 
