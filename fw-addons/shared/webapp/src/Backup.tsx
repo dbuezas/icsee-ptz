@@ -4,11 +4,14 @@ import { Button, toast, type Json } from "./ui";
 import type { Dvrip } from "./dvrip";
 import { errorText } from "./dvrip";
 import { isObj, obj, str, type JsonObj } from "./json";
+import { addonReq, AddonError, BACKUP_ADDONS, confText, restoreConf, sameConf, type AddonConf } from "./addon";
 
 // Export / import of the whole configuration with the plain DVRIP config commands (not the binary ConfigExport),
 // so a file works across XM/Sofia cameras. getconfig of a group ("Camera") returns all its sections at once; the
 // file keeps them one by one ("Camera.Param"), and import writes back only the sections picked, one setconfig each.
 // Only groups are read: no camera lists its section names, and reading groups is one request each.
+// The add-ons' settings go in the same file, as "addon:NAME" sections (their key=value lines as an object), read and
+// written through /addon/NAME (admin login only).
 const GROUPS = "General Camera AVEnc NetWork Detect Alarm Uart Storage System Record fVideo Consumer Custom Frequent IPAdaptive OEMcfg ExtDevIDConfig WIFINVR".split(" ");
 // left out of an import unless asked for: they can cut the camera off the network or lock the user out
 const RISKY = /^(NetWork|Frequent|IPAdaptive|Custom|OEMcfg|ExtDevIDConfig|WIFINVR)\.|User|Pwd|Wifi/i;
@@ -25,6 +28,28 @@ async function readAll(c: Dvrip): Promise<JsonObj> {
   return out;
 }
 
+// the settings of the add-ons this firmware has; `refused` when the login is not admin
+async function readAddons(): Promise<{ addons: JsonObj; refused: boolean }> {
+  const addons: JsonObj = {};
+  let refused = false;
+  for (const n of BACKUP_ADDONS) {
+    try { addons["addon:" + n] = await addonReq(n); } catch (x) { if (x instanceof AddonError && x.status == 401) refused = true; }
+  }
+  return { addons, refused };
+}
+
+const ADDON = /^addon:/;
+const asConf = (v: Json | undefined): AddonConf => Object.fromEntries(Object.entries(obj(v ?? null)).map(([k, x]) => [k, str(x)]));
+// an add-on section is the same when its keys are, an empty value counting as a missing key (addon.ts)
+const sameSection = (name: string, a: Json | undefined, b: Json | undefined): boolean =>
+  ADDON.test(name) ? sameConf(asConf(a), asConf(b)) : same(a, b);
+const writeSection = async (c: Dvrip, name: string, val: Json): Promise<string> => {
+  if (!ADDON.test(name)) return c.set(name, val).then((x) => (obj(x).Ret == 603 ? "applied, needs a reboot" : "applied"));
+  const n = name.replace(ADDON, "");
+  await addonReq(n, confText(restoreConf(await addonReq(n), asConf(val))));
+  return "applied";
+};
+
 const same = (a: Json | undefined, b: Json | undefined): boolean => JSON.stringify(a) == JSON.stringify(b);
 
 interface Row { name: string; val: Json; missing: boolean; diff: boolean }
@@ -37,7 +62,8 @@ export default function Backup() {
   const info = (): JsonObj => device()?.info ?? {};
 
   const exportAll = async () => {
-    const sections = await readAll(needCam()), i = info();
+    const { addons, refused } = await readAddons();
+    const sections = { ...(await readAll(needCam())), ...addons }, i = info();
     const file = { format: "xm-dvrip-config/1", model: str(i.DeviceModel), serial: str(i.SerialNo), firmware: str(i.SoftWareVersion),
       exported: new Date().toISOString(), sections };
     const a = document.createElement("a");
@@ -45,7 +71,7 @@ export default function Backup() {
     a.download = `config-${file.model || "camera"}-${file.serial.slice(-6)}-${file.exported.slice(0, 10)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    toast(`Exported ${Object.keys(sections).length} sections`);
+    toast(`Exported ${Object.keys(sections).length} sections` + (refused ? " (add-on settings left out: they need the admin login)" : ""));
   };
 
   const open = async (e: { currentTarget: HTMLInputElement }) => {
@@ -57,9 +83,9 @@ export default function Backup() {
     const sections = isObj(file) && isObj(file.sections) ? file.sections : null;
     if (!sections) return toast("Not a configuration file", true);
     const meta = { model: str(obj(file).model) };
-    const now = await readAll(needCam());
+    const now = { ...(await readAll(needCam())), ...(await readAddons()).addons };
     const rows = Object.entries(sections).filter(([n]) => !STATUS.test(n))
-      .map(([name, val]) => ({ name, val, missing: !(name in now), diff: !same(val, now[name]) }));
+      .map(([name, val]) => ({ name, val, missing: !(name in now), diff: !sameSection(name, val, now[name]) }));
     setImp({ meta, rows, pick: {}, done: {} });
   };
   // a section is chosen by the user's click, else by default: it differs, exists here and is not risky
@@ -67,7 +93,7 @@ export default function Backup() {
   const toggle = (r: Row) => setImp((s) => s && { ...s, pick: { ...s.pick, [r.name]: !chosen(r) } });
   const apply = async () => {
     for (const r of imp()?.rows.filter(chosen) ?? []) {
-      const res = await needCam().set(r.name, r.val).then((x) => (obj(x).Ret == 603 ? "applied, needs a reboot" : "applied"), (x: unknown) => "failed: " + errorText(x));
+      const res = await writeSection(needCam(), r.name, r.val).catch((x: unknown) => "failed: " + errorText(x));
       setImp((s) => s && { ...s, done: { ...s.done, [r.name]: res } });
     }
     toast("Import done");
@@ -76,8 +102,9 @@ export default function Backup() {
   return (
     <>
       <h3>Configuration backup</h3>
-      <p class="dim">Export saves every setting the camera reports in one JSON file (it includes the WiFi key and any
-        other passwords in the configuration: keep it private). Import shows what differs and applies the sections you pick.</p>
+      <p class="dim">Export saves every setting the camera reports, and the add-ons' settings, in one JSON file (it includes
+        the WiFi key and any other passwords in the configuration: keep it private). Import shows what differs and applies
+        the sections you pick. Add-on settings need the admin login.</p>
       <div class="btns">
         <Button class="g" onClick={exportAll}>Export</Button>
         <label class="btn g">Import...<input type="file" accept=".json,application/json" hidden onChange={(e) => open(e).catch((x: unknown) => toast(errorText(x), true))} /></label>

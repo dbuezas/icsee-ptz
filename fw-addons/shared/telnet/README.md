@@ -26,12 +26,12 @@ You get a `/bin/sh` root shell. busybox is minimal: no `id`, `uname`, `head`, `t
 ## Change the password without reflashing
 
 ```sh
-echo new-password > /mnt/mtd/telnet.pass
+echo new-password > /mnt/mtd/Config/telnet.pass
 ```
 
-This file wins over the one in the image and survives a reboot. It applies to the next connection. An empty file turns
+This file wins over the one in the image and survives a reboot; a factory reset deletes it. It applies to the next connection. An empty file turns
 telnet off (no login accepted, and it does not start after a reboot): the only way back in is then a reflash.
-`rm /mnt/mtd/telnet.pass` goes back to the password in the image.
+`rm /mnt/mtd/Config/telnet.pass` goes back to the password in the image.
 
 It is independent of the iCSee password and of the RTSP/ONVIF password (`addons.pass`).
 

@@ -1,7 +1,7 @@
 /* lightsd: the lights-only-when-watched add-on (README.md). At night the camera's main program turns on the infrared
  * (and white) lights; lightsd keeps them off while no one watches the video and nothing is written to the SD card.
  *
- *   lightsd [conf] -- /usr/bin/Sofia      (app.sh; default conf /mnt/mtd/lights-only-when-watched.conf)
+ *   lightsd [conf] -- /usr/bin/Sofia      (app.sh; default conf /mnt/mtd/Config/lights-only-when-watched.conf)
  *
  * Watched: Sofia itself says so. It writes "First Monitor Video" when the first viewer starts a stream (main or sub;
  * DVRIP, so Home Assistant, the phone app on the LAN and the rtsp add-on, or Sofia's own RTSP) and "None Monitor
@@ -41,7 +41,10 @@
 #include <time.h>
 #include <unistd.h>
 
-#define CONF "/mnt/mtd/lights-only-when-watched.conf"
+#ifndef CONF_PATH
+#define CONF_PATH "/mnt/mtd/Config/lights-only-when-watched.conf"
+#endif
+#define CONF CONF_PATH
 #define FIRST "First Monitor Video" /* Sofia: the first viewer started */
 #define NONE "None Monitor Video"   /* Sofia: the last viewer left */
 #ifndef PANEL
@@ -97,7 +100,7 @@ static struct conf read_conf(const char *path)
 	for (char *l = buf; l && *l; l = strchr(l, '\n'), l = l ? l + 1 : l) {
 		if (!strncmp(l, "enabled=", 8))
 			c.enabled = l[8] != '0';
-		else if (!strncmp(l, "idle_s=", 7))
+		else if (!strncmp(l, "idle_s=", 7) && l[7] >= '0' && l[7] <= '9') /* empty: the default */
 			c.idle_s = atoi(l + 7);
 		else if (!strncmp(l, "pins=", 5)) {
 			int n = strcspn(l + 5, "\r\n");

@@ -37,8 +37,9 @@ its own password, user `admin`, and has nothing to do with the iCSee password (t
 With a password, the URL needs `user=admin&password=<it>`; without one, any `user=` and `password=` are accepted.
 
 - In the image: `TELNET_PASS=... ADDONS_PASS=mypassword ./build.sh OFFICIAL_all.bin telnet onvif rtsp` writes `/usr/addons.pass`.
-- By hand, over telnet: `echo mypassword > /mnt/mtd/addons.pass`. This file wins over the one in the image, and it
-  survives a reboot. An empty file (`: > /mnt/mtd/addons.pass`) makes the add-ons open again. Changes apply at once
+- By hand, over telnet: `echo mypassword > /mnt/mtd/Config/addons.pass`. This file wins over the one in the image,
+  survives a reboot, and a factory reset deletes it. An empty file (`: > /mnt/mtd/Config/addons.pass`) makes the
+  add-ons open again. Changes apply at once
   for ONVIF, and for RTSP on the next connection.
 
 How it works: [DEVELOPMENT.md](../../DEVELOPMENT.md#rtsp).

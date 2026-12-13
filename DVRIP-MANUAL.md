@@ -167,6 +167,17 @@ this allow-list: **1000** (login), **0x3f1/0x3f2**, **0x585**, **0x590**, **0x59
 | 0x672 / 0x67c | password recovery (`GetRandomUser` / `SetNewPassword`) | **LAN only** ("Not in local network!"); needs the security-question answer or the date-based code XM support computes | weak (vendor master-reset; see below) |
 | 0x585/0x590/0x59a/0x80e/0x3f1/0x3f2 | device discovery, DHCP/IP negotiation, capability probe | returns device info only; no config write | vendor feature |
 
+### Open ports (tested on my cameras: the kernel's socket tables, with the program that holds each)
+
+| Port | Program | What it is |
+|---|---|---|
+| 34567/tcp | Sofia (`App` on the G4-WR) | DVRIP: the apps, CMS, Home Assistant. Login needed except the allow-list above. |
+| 34568/udp | `App` (G4-WR) | DVRIP over UDP (`NetWork.NetCommon.UDPPort`). Not open on the X2C-WR. |
+| 34569/udp | Sofia / `App` | The IP-search broadcast below (msg 0x5fc). |
+| 23000/tcp | Sofia / `App` | The XM cloud **agent**, a libevent server thread inside Sofia (strings "libagent"/"agent device"). Binds **0.0.0.0** on a settable master port (default 23000, range 23000..65000; code `FUN_0018f818`, bind helper `FUN_00198538`). Minimal HTTP; dispatches by URL only — `/setconfig`, `/delconfig`, `/status`, else 404 (code `FUN_00195da0`). **No authentication** (parser `FUN_00198cb4` reads no auth header; accept `FUN_0018f724` applies only `set_socket_nonblock`, no source-IP check) and **no read-back verb**. `/status` returns only `{ErrorNum, ErrorString:"connected"/"disconnected"}` — no uuid/authcode. A bare connect stays silent; a well-formed `GET /status HTTP/1.0` + `Content-Length: 0` returns `HTTP/1.1 200` with that JSON (tested live, X2C). |
+| 81/tcp, 554/tcp, 3001/udp | `App` (G4-WR) | The G4-WR's own web server, its stock RTSP, and an unknown UDP port. |
+| 80, 554, 5004-5005/udp, 8080, 3702/udp, 23 | add-ons | This repository's add-ons (web app, RTSP, ONVIF, telnet), not stock. |
+
 ### 1. IP-search broadcast / "change IP by MAC" (msg 0x5fc → reply 0x5fd)
 
 A UDP broadcast handler (code, `FUN_001183dc`, `CIPSearch::DealMsg`). The request carries a target `MAC`; the camera
@@ -182,6 +193,23 @@ ignores it unless the MAC matches its own. Three sub-actions:
 (verified twice). Only the one-shot runtime IP set is passwordless, and it only changes the live interface address
 (reversible on reboot) for a host already on the same L2 segment that knows the MAC. **X2C-WR only** — the R80X30-PQ
 binary has no `0x7455/0x7456` branch (code).
+
+**TCP 23000 (XM cloud agent) — verdict: unauthenticated LAN control channel; identity leak + MITM/DoS of the cloud
+path, not direct RCE.** It binds every interface with no auth and no source check, so any host on the LAN can POST
+`/setconfig` (keys `tcp_access_ip`, `tcp_access_port`, `authcode`, `oemid`, `device_tcp_port`) to repoint the camera's
+cloud/P2P relay to an attacker server and restart the tunnel, or `/delconfig` to drop cloud connectivity.
+`/setconfig` starts the access helper `FUN_00191210`, which `connect()`s out to `tcp_access_ip:tcp_access_port`
+(optional TLS when `is_security_conn=1`, `FUN_001c10a4`) and sends a register frame `FUN_00191470`
+(`MessageType=MSG_AGENT_REGISTER_REQ`, `AuthCode`, `SerialNumber`, wrapped as `AgentProtocol` over `POST /`) — so a
+rogue relay **learns the device `AuthCode` and `SerialNumber`** (the P2P/cloud identity secrets, not the admin
+password). It is not a takeover: `34567` is referenced once in the binary (the DVRIP listener `FUN_000e8990`); the
+uplink opens no second DVRIP socket but injects the relayed stream into the same in-process command handler, which
+still enforces login, so a rogue relay is a DVRIP pipe that still needs the admin password. `/status` leaks only the
+connected/disconnected state, and there is no read-back verb. Adding a user is **not** reachable here: `AddUser`
+(DVRIP `0x5c4`, `FUN_0014ab54`) is not in the pre-login allow-list and needs a logged-in session. Internet-exposed
+only if 23000 is port-forwarded (nothing does by default). Severity: medium, LAN-only — above the passwordless
+Express IP set, since it also discloses the identity secrets. To stop the XM cloud, use `NetWork.DisableXmServerConn`
+(or the `local-only` add-on), not this port.
 
 ### 2. Telnet "unlock" commands — and why they are inert on stock firmware
 

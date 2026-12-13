@@ -9,10 +9,11 @@
 
 ## MQTT setup
 
-Write `/mnt/mtd/mqtt.conf` on the camera (over telnet). `/mnt/mtd` keeps it across reboots and reflashes:
+Write `/mnt/mtd/Config/mqtt.conf` on the camera (over telnet). It stays across reboots and reflashes; a factory
+reset deletes it, so a reset camera keeps no MQTT login:
 
 ```sh
-cat > /mnt/mtd/mqtt.conf <<'EOF'
+cat > /mnt/mtd/Config/mqtt.conf <<'EOF'
 host=192.168.1.20
 user=camera
 pass=secret

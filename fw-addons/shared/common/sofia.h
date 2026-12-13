@@ -91,7 +91,7 @@ static SOFIA_UNUSED int sofia_account_hash(const char *user, char out[9]) {
 }
 
 // An add-on password is the first line of
-//   /mnt/mtd/NAME   (written by hand over telnet; wins if the file exists, even empty)
+//   /mnt/mtd/Config/NAME   (written by hand over telnet; wins if the file exists, even empty; a factory reset deletes it)
 //   /usr/NAME       (put in the image by build.sh)
 // $env, if set, replaces both (tests). Returns 1 if a password is set.
 static SOFIA_UNUSED int pass_file(const char *env, const char *mtd, const char *usr, char *out, size_t max) {
@@ -112,12 +112,12 @@ static SOFIA_UNUSED int pass_file(const char *env, const char *mtd, const char *
 // The login of the RTSP and ONVIF add-ons: user "admin" and its own password, not the camera's (build.sh ADDONS_PASS).
 // None set: those add-ons are open.
 static SOFIA_UNUSED int addon_pass(char *out, size_t max) {
-    return pass_file("ADDONS_PASS_FILE", "/mnt/mtd/addons.pass", "/usr/addons.pass", out, max);
+    return pass_file("ADDONS_PASS_FILE", "/mnt/mtd/Config/addons.pass", "/usr/addons.pass", out, max);
 }
 
 // The telnet password (build.sh TELNET_PASS). None set: telnetd does not let anybody in.
 static SOFIA_UNUSED int telnet_pass(char *out, size_t max) {
-    return pass_file("TELNET_PASS_FILE", "/mnt/mtd/telnet.pass", "/usr/telnet.pass", out, max);
+    return pass_file("TELNET_PASS_FILE", "/mnt/mtd/Config/telnet.pass", "/usr/telnet.pass", out, max);
 }
 // The add-ons' own account. Once the admin password is changed, the account files no longer hold a hash that logs in:
 // these firmwares (XM530 X2C-WR 2023, R80X30-PQ 2022) keep the OLD hash in "Password" and the new one only encrypted,

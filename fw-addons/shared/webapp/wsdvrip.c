@@ -8,7 +8,8 @@
  *   wsdvrip [port [page.htm]]        default port 80
  *
  * Add-on settings: GET /addon/NAME returns an add-on's config file (key=value lines); PUT /addon/NAME with
- * key=value lines sets those keys and keeps the others. Only add-ons that install /usr/share/addon-conf/NAME (its
+ * key=value lines sets those keys and keeps the others (an empty value means the add-on's default). Only add-ons that
+ * install /usr/share/addon-conf/NAME (its
  * content: the config file's path) can be reached. Both need "Authorization: Basic base64(admin:HASH)", HASH being
  * the Sofia hash of the admin password (what the page keeps after login): wsdvrip checks it with a real DVRIP login
  * to the local Sofia. The web app and the Home Assistant integration use this; the add-on itself just rereads its
@@ -19,6 +20,7 @@
  */
 #define _GNU_SOURCE /* strcasestr */
 #include <arpa/inet.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -35,7 +37,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define MAXC 4
+#define MAXC 6 /* two pages open (two WebSockets each), and room for short HTTP requests (Home Assistant) */
 #define BUF 16384
 #define DVRIP_PORT 34567
 
@@ -265,6 +267,114 @@ static void addon(struct conn *k, char *req, int put, char *body, size_t blen)
 	reply(k, "200 OK", out, o - out);
 }
 
+/* ---- GET /ports: every port open to the network, from the kernel's own socket tables -------------------------- */
+/* /proc/net/{tcp,udp,tcp6,udp6} list the sockets: a TCP one in LISTEN (state 0A) or an unconnected UDP one (state 07)
+ * bound to an address other than loopback is open to the network. Its inode leads to the program that holds it: the
+ * process whose /proc/PID/fd has a link "socket:[INODE]". Lines: "tcp 554 rtspd", sorted, one per protocol and port,
+ * "?" when no process was found. No login: a port scan from the network tells as much. */
+#define MAXP 64
+struct port { unsigned long inode; unsigned port; int udp; char name[16]; };
+
+static unsigned long hexnum(const char *s, const char **end)
+{
+	unsigned long v = 0;
+	for (;; s++) {
+		int d = *s >= '0' && *s <= '9' ? *s - '0' : *s >= 'A' && *s <= 'F' ? *s - 'A' + 10 : *s >= 'a' && *s <= 'f' ? *s - 'a' + 10 : -1;
+		if (d < 0) break;
+		v = v * 16 + d;
+	}
+	if (end) *end = s;
+	return v;
+}
+
+static int ports_in(const char *path, int udp, struct port *p, int n)
+{
+	static char buf[32768]; /* about 200 sockets: a longer table is cut, the listening ones come first */
+	int f = open(path, O_RDONLY), len = 0, r;
+	if (f < 0) return n;
+	while (len < (int)sizeof buf - 1 && (r = read(f, buf + len, sizeof buf - 1 - len)) > 0) len += r;
+	close(f);
+	buf[len] = 0;
+	for (char *l = strchr(buf, '\n'); l && *++l && n < MAXP; l = strchr(l, '\n')) {
+		const char *a = strchr(l, ':'), *e; /* "  sl: LOCAL:PORT REMOTE:PORT ST ..." */
+		if (!a) break;
+		a++;
+		while (*a == ' ') a++;
+		const char *addr = a;
+		hexnum(a, &e);
+		int alen = e - addr;
+		unsigned port = hexnum(e + 1, &e), rport, st;
+		hexnum(e + 1, &e); /* remote address */
+		rport = hexnum(e + 1, &e);
+		st = hexnum(e + 1, &e);
+		if (udp ? st != 7 || rport : st != 0x0a) continue;
+		/* loopback: 127.x.x.x (the first byte is the last pair in the kernel's order) or ::1 */
+		if ((alen == 8 && addr[6] == '7' && addr[7] == 'F') || (alen == 32 && !strncmp(addr, "0000000000000000000000000100000", 31))) continue;
+		for (int i = 0; i < 5 && *e; i++) { /* tx:rx tr:when retr uid timeout, then the inode */
+			while (*e == ' ') e++;
+			while (*e && *e != ' ') e++;
+		}
+		while (*e == ' ') e++;
+		unsigned long inode = strtoul(e, NULL, 10);
+		int dup = 0;
+		for (int i = 0; i < n; i++) dup |= p[i].port == port && p[i].udp == udp;
+		if (dup) continue; /* the same port on IPv4 and IPv6 */
+		p[n].inode = inode, p[n].port = port, p[n].udp = udp, strcpy(p[n].name, "?");
+		n++;
+	}
+	return n;
+}
+
+static void ports(struct conn *k)
+{
+	struct port p[MAXP];
+	int n = ports_in("/proc/net/tcp", 0, p, 0);
+	n = ports_in("/proc/net/tcp6", 0, p, n);
+	n = ports_in("/proc/net/udp", 1, p, n);
+	n = ports_in("/proc/net/udp6", 1, p, n);
+	DIR *proc = opendir("/proc");
+	struct dirent *d;
+	while (proc && (d = readdir(proc))) {
+		if (d->d_name[0] < '1' || d->d_name[0] > '9') continue;
+		char dir[64], link[64], path[96];
+		stpcpy(stpcpy(stpcpy(dir, "/proc/"), d->d_name), "/fd");
+		DIR *fds = opendir(dir);
+		struct dirent *fd;
+		while (fds && (fd = readdir(fds))) {
+			stpcpy(stpcpy(stpcpy(path, dir), "/"), fd->d_name);
+			ssize_t m = readlink(path, link, sizeof link - 1);
+			if (m < 9 || strncmp(link, "socket:[", 8)) continue;
+			link[m] = 0;
+			unsigned long inode = strtoul(link + 8, NULL, 10);
+			for (int i = 0; i < n; i++) {
+				if (p[i].inode != inode || p[i].name[0] != '?') continue;
+				stpcpy(stpcpy(stpcpy(path, "/proc/"), d->d_name), "/comm");
+				int f = open(path, O_RDONLY);
+				ssize_t c = f >= 0 ? read(f, p[i].name, sizeof p[i].name - 1) : -1;
+				if (f >= 0) close(f);
+				p[i].name[c > 0 ? c : 0] = 0;
+				p[i].name[strcspn(p[i].name, "\n")] = 0;
+				if (!p[i].name[0]) strcpy(p[i].name, "?");
+			}
+		}
+		if (fds) closedir(fds);
+	}
+	if (proc) closedir(proc);
+	for (int i = 1; i < n; i++) /* sort: TCP first, then by port */
+		for (int j = i; j > 0 && (p[j - 1].udp > p[j].udp || (p[j - 1].udp == p[j].udp && p[j - 1].port > p[j].port)); j--) {
+			struct port t = p[j]; p[j] = p[j - 1]; p[j - 1] = t;
+		}
+	char out[MAXP * 32], *o = out;
+	for (int i = 0; i < n; i++) {
+		o = stpcpy(o, p[i].udp ? "udp " : "tcp ");
+		o = utoa(p[i].port, o);
+		*o++ = ' ';
+		o = stpcpy(o, p[i].name);
+		*o++ = '\n';
+	}
+	reply(k, "200 OK", out, o - out);
+}
+
 static void http(struct conn *k)
 {
 	char *req = (char *)k->in, *key = strstr(req, "Sec-WebSocket-Key:");
@@ -278,6 +388,7 @@ static void http(struct conn *k)
 		addon(k, req, put, end, blen);
 		return drop(k);
 	}
+	if (!strncmp(req, "GET /ports ", 11)) { ports(k); return drop(k); }
 	if (!key) { /* plain GET: the page, or 404 */
 		int f = page ? open(page, O_RDONLY) : -1;
 		struct stat st;

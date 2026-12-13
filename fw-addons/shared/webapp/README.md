@@ -15,7 +15,8 @@ The picture fills the window, with a toolbar under it. Settings open in a side p
 (phones).
 
 - **Live view**, main or sub stream, H.264 or H.265. The picture appears in under half a second; the stats line shows
-  the lag. Save JPEG, full screen. The stream stops while the tab is hidden. If the connection or the stream dies,
+  the lag. **Sound** (speaker button): the stream's audio, if "Audio" is on for the stream in the Video tab; off at
+  each page load, because a browser plays sound only after a click. Save JPEG, full screen. The stream stops while the tab is hidden. If the connection or the stream dies,
   the page reconnects by itself ("... reconnecting..."); a refused login signs out instead, so a changed password
   cannot lock the account.
 - **Digital zoom** on the picture: wheel or pinch to zoom, drag to pan, double click (or double tap and drag) to zoom
@@ -33,9 +34,10 @@ what the camera reports.
 |---|---|
 | Image | Flip, mirror, day/night mode (the modes this camera offers), anti-flicker, slow shutter, backlight compensation, white balance, target brightness, AE sensitivity, noise reduction (day, night). **White light** (cameras with a white light): mode, brightness. **Color**: brightness, contrast, saturation, hue, sharpness. |
 | Video | Per stream: codec, resolution, FPS, bitrate control, quality, bitrate, I-frame interval, audio; the sub stream on / off. Options come from the camera's encode capabilities. |
+| Audio | Speaker volume, microphone volume (the level of the sound in the video), voice prompts on / off. |
 | Overlay | Time and name on the picture, and the name. |
 | PTZ | Only on PTZ cameras. Per camera, stored in the browser, all off by default: invert left/right, invert up/down, zoom buttons (press and hold; no camera reports zoom, so this is a switch; the X2C-WR's [`digital-zoom`](../../xm530/digital-zoom/README.md) add-on answers to them). |
-| Device | Model, firmware, serial, total run time, camera time, the network in use (WiFi name, signal, addresses; never the WiFi key), ports. Set the time from the computer, reboot. Add-on panels, below. Configuration backup, below. |
+| Device | Model, firmware, serial, total run time, camera time, the network in use (WiFi name, signal, addresses; never the WiFi key). **Open ports**: every port open to the network, as the camera's own kernel lists them, with the program that opened each and, in brackets, what it is believed to be. Set the time from the computer, reboot. Add-on panels, below. Configuration backup, below. |
 
 Settings already seen stay in memory for the login (RAM only, nothing stored in the browser), so a tab shown again
 starts from what the camera last said, with no "Loading...", and is read again from the camera at once.
@@ -49,9 +51,12 @@ starts from what the camera last said, with no "Loading...", and is read again f
   on the G4-WR): the infrared LEDs, the white LED and the IR-cut filter by hand, and the pins' state.
 
 **Configuration backup** (Device tab): *Export* saves every config section, plus model, serial and firmware, in one
-JSON file. **The file includes the WiFi key and other passwords.** *Import* shows which sections differ from the
-camera now and applies the ones you pick, with the result per section. Network, WiFi and user sections are left out
-unless "Include network, WiFi and user sections" is ticked. A file from another model gets a warning.
+JSON file. With the `admin` login it also saves the settings of the wifi-repeater, lights-only-when-watched and
+local-only add-ons, as `addon:NAME` sections. **The file includes the WiFi key and other passwords.** *Import* shows
+which sections differ from the camera now and applies the ones you pick, with the result per section. An add-on's
+keys the file does not have go back to their default, so the add-on ends up as the file says. Sections the
+camera does not have (an add-on its firmware lacks) are skipped. Network, WiFi and user sections, and the repeater's,
+are left out unless "Include network, WiFi and user sections" is ticked. A file from another model gets a warning.
 
 ## Install
 

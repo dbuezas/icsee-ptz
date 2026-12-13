@@ -13,6 +13,13 @@ const ERR: Record<number, string> = { 102: "Not supported", 103: "Illegal reques
 
 export type Stream = "Main" | "Extra";
 
+// the pieces of one frame, split over several packets, as one array
+const join = (parts: Uint8Array[]): Uint8Array => {
+  const data = new Uint8Array(parts.reduce((n, x) => n + x.length, 0));
+  parts.reduce((pos, x) => (data.set(x, pos), pos + x.length), 0);
+  return data;
+};
+
 // An error that retrying cannot fix (wrong password, a firmware this page does not speak): no reconnect loop
 export class FatalError extends Error {
   readonly fatal = true;
@@ -145,11 +152,12 @@ export class Dvrip {
   get = (name: string): Promise<Json> => this.call(MSG.getConfig, name);
   set = (name: string, data: Json): Promise<Json> => this.call(MSG.setConfig, name, data);
 
-  // Live video on this connection: each H.264/H.265 frame to onFrame (audio and frames of another codec are skipped)
-  async monitor(stream: Stream, onFrame: (f: Frame) => void): Promise<void> {
+  // Live video on this connection: each H.264/H.265 frame to onFrame, each G.711 A-law sound frame (0x1FA, codec 0x0E)
+  // to onSound; frames of another codec, and info frames (0x1F9), are skipped
+  async monitor(stream: Stream, onFrame: (f: Frame) => void, onSound?: (data: Uint8Array) => void): Promise<void> {
     const p = { Channel: 0, CombinMode: "NONE", StreamType: stream, TransMode: "TCP" };
     await this.call(MSG.monitorClaim, "OPMonitor", { Action: "Claim", Parameter: p });
-    let cur: "I" | "J" | "P" | "A" | null = null, left = 0, parts: Uint8Array[] = [];
+    let cur: "I" | "J" | "P" | "A" | "X" | null = null, left = 0, parts: Uint8Array[] = [];
     let info: { codec: Frame["codec"] | null; fps: number; w: number; h: number } = { codec: null, fps: 0, w: 0, h: 0 };
     this.onMedia = (b) => {
       const v = new DataView(b.buffer, b.byteOffset, b.length);
@@ -162,17 +170,19 @@ export class Dvrip {
             info = { codec: at(o + 4) == 3 ? "h265" : at(o + 4) == 2 ? "h264" : null, fps: at(o + 5), w: at(o + 6) * 8, h: at(o + 7) * 8 };
             left = v.getUint32(o + 12, true); o += 16; cur = t == 0x1fc ? "I" : "J";
           } else if (t == 0x1fd) { left = v.getUint32(o + 4, true); o += 8; cur = "P"; }
-          else if (t == 0x1fa || t == 0x1f9) { left = v.getUint16(o + 6, true); o += 8; cur = "A"; }
+          else if (t == 0x1fa || t == 0x1f9) { cur = t == 0x1fa && at(o + 4) == 0x0e ? "A" : "X"; left = v.getUint16(o + 6, true); o += 8; }
           else return; // lost sync: wait for the next packet start
           parts = [];
         }
         const n = Math.min(left, b.length - o);
+        // video frames outlive this packet, so copy (slice); an audio frame is used now, inside onSound, so a view
+        // (subarray) is enough and costs no allocation when the sound is off and the push is a no-op
         if (cur == "I" || cur == "P") parts.push(b.slice(o, o + n));
+        else if (cur == "A") parts.push(b.subarray(o, o + n));
         o += n; left -= n;
+        if (!left && cur == "A") onSound?.(parts.length == 1 ? parts[0]! : join(parts));
         if (!left && (cur == "I" || cur == "P") && info.codec) {
-          const data = new Uint8Array(parts.reduce((s, x) => s + x.length, 0));
-          parts.reduce((pos, x) => (data.set(x, pos), pos + x.length), 0);
-          onFrame({ codec: info.codec, fps: info.fps, w: info.w, h: info.h, key: cur == "I", data });
+          onFrame({ codec: info.codec, fps: info.fps, w: info.w, h: info.h, key: cur == "I", data: join(parts) });
         }
       }
     };

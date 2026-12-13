@@ -11,5 +11,5 @@ done
 cp repeaterd.sh "$TREE/bin/repeaterd"; chmod 755 "$TREE/bin/repeaterd"
 # Lets the web app and Home Assistant read and change the config through the webapp add-on's wsdvrip:
 # GET/PUT /addon/wifi-repeater
-mkdir -p "$TREE/share/addon-conf"; echo /mnt/mtd/repeater.conf > "$TREE/share/addon-conf/wifi-repeater"
+mkdir -p "$TREE/share/addon-conf"; echo /mnt/mtd/Config/repeater.conf > "$TREE/share/addon-conf/wifi-repeater"
 boot_line '/usr/bin/repeaterd &'
