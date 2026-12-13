@@ -219,17 +219,18 @@ const two = (n: number): string => String(n).padStart(2, "0");
 // "0x00096842": Sofia's total run time in minutes, summed over all boots (not the time since the last boot)
 const runTime = (h: Json | undefined): string => { const m = hx(h); return `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h`; };
 
-// what a port is for, by "proto port" (stock firmware and the add-ons)
+// what a port is for, by "proto port"; "program proto" for a program's random port (see ports.ts)
 const PORTS: Record<string, string> = {
-  "tcp 23": "telnet", "tcp 80": "this page", "tcp 81": "web server", "tcp 554": "RTSP", "tcp 8080": "ONVIF",
+  "tcp 23": "telnet", "tcp 80": "web server and API", "tcp 81": "web server", "tcp 554": "RTSP", "tcp 8080": "ONVIF",
   "tcp 8899": "ONVIF", "tcp 23000": "cloud agent control", "tcp 34567": "DVRIP (apps, Home Assistant)",
   "udp 67": "DHCP", "udp 3702": "ONVIF discovery", "udp 5004": "RTSP over UDP", "udp 5005": "RTSP over UDP",
-  "udp 5353": "mDNS .local", "udp 34568": "DVRIP over UDP", "udp 34569": "camera search",
+  "udp 5353": "mDNS .local", "udp 34568": "DVRIP over UDP", "udp 34569": "DVRIP discovery",
+  "mdnsrelay udp": "mDNS relay, one-shot queries",
 };
 // which add-on or app a program belongs to, by its process name (so even a random port of it gets an owner)
 const FIRMWARE = "Camera firmware";
 const PROGS: Record<string, string> = {
-  Sofia: FIRMWARE, App: FIRMWARE, wsdvrip: "This web app", telnetd: "telnet add-on", rtspd: "rtsp add-on",
+  Sofia: FIRMWARE, App: FIRMWARE, wsdvrip: "Web app", telnetd: "telnet add-on", rtspd: "rtsp add-on",
   onvif_httpd: "onvif add-on", wsd_simple_serv: "onvif add-on", dhcpfwd: "Wi-Fi repeater add-on",
   mdnsrelay: "Wi-Fi repeater add-on", hostapd: "Wi-Fi repeater add-on", repeaterd: "Wi-Fi repeater add-on",
   localonlyd: "local-only add-on", lightsd: "lights-only-when-watched add-on",
