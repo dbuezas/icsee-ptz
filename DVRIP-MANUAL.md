@@ -194,22 +194,30 @@ ignores it unless the MAC matches its own. Three sub-actions:
 (reversible on reboot) for a host already on the same L2 segment that knows the MAC. **X2C-WR only** — the R80X30-PQ
 binary has no `0x7455/0x7456` branch (code).
 
-**TCP 23000 (XM cloud agent) — verdict: unauthenticated LAN control channel; identity leak + MITM/DoS of the cloud
-path, not direct RCE.** It binds every interface with no auth and no source check, so any host on the LAN can POST
-`/setconfig` (keys `tcp_access_ip`, `tcp_access_port`, `authcode`, `oemid`, `device_tcp_port`) to repoint the camera's
-cloud/P2P relay to an attacker server and restart the tunnel, or `/delconfig` to drop cloud connectivity.
-`/setconfig` starts the access helper `FUN_00191210`, which `connect()`s out to `tcp_access_ip:tcp_access_port`
-(optional TLS when `is_security_conn=1`, `FUN_001c10a4`) and sends a register frame `FUN_00191470`
-(`MessageType=MSG_AGENT_REGISTER_REQ`, `AuthCode`, `SerialNumber`, wrapped as `AgentProtocol` over `POST /`) — so a
-rogue relay **learns the device `AuthCode` and `SerialNumber`** (the P2P/cloud identity secrets, not the admin
-password). It is not a takeover: `34567` is referenced once in the binary (the DVRIP listener `FUN_000e8990`); the
-uplink opens no second DVRIP socket but injects the relayed stream into the same in-process command handler, which
-still enforces login, so a rogue relay is a DVRIP pipe that still needs the admin password. `/status` leaks only the
-connected/disconnected state, and there is no read-back verb. Adding a user is **not** reachable here: `AddUser`
-(DVRIP `0x5c4`, `FUN_0014ab54`) is not in the pre-login allow-list and needs a logged-in session. Internet-exposed
-only if 23000 is port-forwarded (nothing does by default). Severity: medium, LAN-only — above the passwordless
-Express IP set, since it also discloses the identity secrets. To stop the XM cloud, use `NetWork.DisableXmServerConn`
-(or the `local-only` add-on), not this port.
+**TCP 23000 (XM cloud agent) — verdict: unauthenticated LAN control channel; transient cloud DoS + MITM of cloud
+sessions, not an identity leak and not RCE.** It binds every interface with no auth and no source check, so any host
+on the LAN can POST `/setconfig` (keys `tcp_access_ip`, `tcp_access_port`, `authcode`, `oemid`, `device_tcp_port`) to
+repoint the camera's cloud/P2P relay to an attacker server and restart the tunnel (`FUN_00194b58`), or `/delconfig`
+to drop it. This is **not** a secret leak: the register frame the camera then sends (`FUN_00191470`: `AuthCode`,
+`SerialNumber`) reads those from the same globals `/setconfig` just wrote (`DAT_003b0bd8`/`0bd4`), and `authcode` is
+a required key, so the attacker only gets back the `authcode` it supplied — the device's real one never leaves, and
+there is no read-back verb (`/status` returns only `{ErrorNum, ErrorString:"connected"/"disconnected"}`). Sofia also
+re-pushes the real cloud config to `127.0.0.1:23000`, so a redirect is transient/self-healing. The real impact: while
+the redirect sticks, the attacker (a) DoSes the cloud/P2P path and (b) sits in the middle of XMeye sessions and can
+capture the phone's own DVRIP login in transit. It is not a takeover: the inbound `MSG_DEV_START_CON` (`FUN_00191efc`)
+opens an upstream to the attacker and a downstream to `127.0.0.1:DestPort` as a plain TCP client with no trust flag,
+so the relayed stream still hits the normal DVRIP listener (`FUN_000e8990`, referenced once) and still needs the admin
+login — no in-process injection, net new reach is only loopback-bound ports. Adding a user is **not** reachable here:
+`AddUser` (DVRIP `0x5c4`, `FUN_0014ab54`) is not in the pre-login allow-list and needs a logged-in session. The TLS
+uplink does not verify the server cert (`FUN_001c10a4`: method + SNI only, no CA, no verify bit) — from code, not yet
+live-confirmed. Internet-exposed only if 23000 is port-forwarded (nothing does by default). Severity: medium, LAN-only
+— on par with the passwordless Express IP set above. To stop the XM cloud, use `NetWork.DisableXmServerConn` (or the
+`local-only` add-on), not this port.
+
+A separate, **not** cloud-reachable lead: Sofia's firmware-signature check is skipped when no public key is
+provisioned (string `"0v: VerifyMx8QSign, no pub, skip check Mx8Q"`, verify primitive `FUN_00041494` → RSA
+`FUN_001842fc`, in `CUpgrader`). That is the OnlineUpgrade / DVRIP-upgrade path, which needs an admin login or the real
+upgrade server; the cloud agent cannot reach it. A possible malicious-firmware angle, logged here for follow-up.
 
 ### 2. Telnet "unlock" commands — and why they are inert on stock firmware
 
