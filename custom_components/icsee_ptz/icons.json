@@ -177,6 +177,9 @@
       },
       "backlight_compensation": {
         "default": "mdi:brightness-6"
+      },
+      "local_only": {
+        "default": "mdi:lan-disconnect"
       }
     },
     "select": {
