@@ -85,7 +85,7 @@ def main():
     if mode != "--write":
         print("(dry run: nothing was written)")
         return
-    from serlib import Port, flash_lock
+    from serlib import Port
 
     p = Port()
     assert p.ensure_uboot_wd(), "no u-boot"

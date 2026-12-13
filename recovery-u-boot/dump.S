@@ -6,7 +6,7 @@
 @  4. sends "XMDP" + len bytes from src
 @  5. waits for a 'D' byte from the Mac, goes back to the old speed and returns to u-boot
 @ If the new speed does not work, it waits for 'G' forever:
-@ the smart plug watchdog restarts it (no flash write is involved).
+@ turn the camera off and on (no flash write is involved).
     .arm
     .global _start
 _start:
