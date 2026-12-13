@@ -15,7 +15,6 @@ CONF_MOTION_MIN_MS = "motion_min_ms"
 CONF_MOTION_STICK_MS = "motion_stick_ms"
 DEFAULT_MOTION_MIN_MS = 150
 DEFAULT_MOTION_STICK_MS = 0
-# Legacy option (<= 4.x): gated the old experimental entities. Ignored now.
 
 DEFAULT_PORT = 34567
 DEFAULT_USERNAME = "admin"

@@ -101,8 +101,9 @@ password is changed.
 
 - It stays when the admin password changes, and when a firmware is flashed.
 - `flash_ota.py` makes it before each flash. For a camera that is already flashed: `./addons_account.py CAMERA_IP --pass ...`.
-- After a factory reset the account is gone and admin has no password. Then the add-ons log in as admin and make
-  the account themselves, before anybody sets a password in the app.
-- Without the account, they still try admin (the right login while the admin password was never changed).
+- After a factory reset the account is gone and admin has no password. `mqtt-onvif-events` then logs in as admin
+  and makes the account again, before anybody sets a password in the app. Without that add-on, run
+  `./addons_account.py CAMERA_IP` once after the reset.
+- Without the account, the add-ons log in as admin, which works only while the admin password was never changed.
 
 How it works: [DEVELOPMENT.md](DEVELOPMENT.md#the-add-ons-camera-account).

@@ -64,7 +64,8 @@ and the new one only encrypted (`PasswordV2` in `/mnt/mtd/Config/Account1`), so 
 works. `addons_account.py` (also run by `flash_ota.py` before each flash) makes a user `addons` in the admin group
 over DVRIP, with a random password, and writes its login hash into the user's own *Memo*: `add-ons key XXXXXXXX`.
 `sofia.h` reads it from there. Only root on the camera reads the account file, and over DVRIP only an admin sees the
-users. After a factory reset (admin with no password) the add-ons log in as admin and make the account themselves.
+users. After a factory reset (admin with no password) `eventd` (`mqtt-onvif-events`) logs in as admin and makes the
+account again (`dvrip_open()` in `dvrip.h`); `rtspd` and `ptz_move` only use it.
 
 ## xm530
 
