@@ -6,6 +6,7 @@ import { arr, get, hx, isObj, num, obj, str, type JsonObj } from "./json";
 import { PtzOptions } from "./Ptz";
 import Backup from "./Backup";
 import { addonReq, type AddonConf } from "./addon";
+import { groupPorts } from "./ports";
 
 const toHx = (n: number): string => "0x" + (n >>> 0).toString(16).toUpperCase().padStart(8, "0");
 const hexFlag = (b: Binding): Binding => [() => hx(b[0]()), (v, delay) => b[1](toHx(Number(v)), delay), b[2]]; // "0x00000001" <-> 1 / true
@@ -218,12 +219,21 @@ const two = (n: number): string => String(n).padStart(2, "0");
 // "0x00096842": Sofia's total run time in minutes, summed over all boots (not the time since the last boot)
 const runTime = (h: Json | undefined): string => { const m = hx(h); return `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h`; };
 
-// what a port is believed to be, on these cameras (stock firmware and the add-ons)
+// what a port is for, by "proto port"; "program proto" for a program's random port (see ports.ts)
 const PORTS: Record<string, string> = {
-  "tcp 23": "telnet", "tcp 80": "this web page", "tcp 81": "the camera's own web server", "tcp 554": "RTSP video",
-  "tcp 8080": "ONVIF", "tcp 8899": "ONVIF", "tcp 34567": "DVRIP: the apps and Home Assistant", "udp 3702": "ONVIF discovery",
-  "udp 5004": "RTSP video over UDP", "udp 5005": "RTSP video over UDP", "udp 34569": "the apps' camera search",
-  "udp 34568": "DVRIP over UDP", "tcp 23000": "the XM cloud agent's control",
+  "tcp 23": "telnet", "tcp 80": "web server and API", "tcp 81": "web server", "tcp 554": "RTSP", "tcp 8080": "ONVIF",
+  "tcp 8899": "ONVIF", "tcp 23000": "cloud agent control", "tcp 34567": "DVRIP (apps, Home Assistant)",
+  "udp 67": "DHCP", "udp 3702": "ONVIF discovery", "udp 5004": "RTSP over UDP", "udp 5005": "RTSP over UDP",
+  "udp 5353": "mDNS .local", "udp 34568": "DVRIP over UDP", "udp 34569": "DVRIP discovery",
+  "mdnsrelay udp": "mDNS relay, one-shot queries",
+};
+// which add-on or app a program belongs to, by its process name (so even a random port of it gets an owner)
+const FIRMWARE = "Camera firmware";
+const PROGS: Record<string, string> = {
+  Sofia: FIRMWARE, App: FIRMWARE, wsdvrip: "Web app", telnetd: "telnet add-on", rtspd: "rtsp add-on",
+  onvif_httpd: "onvif add-on", wsd_simple_serv: "onvif add-on", dhcpfwd: "Wi-Fi repeater add-on",
+  mdnsrelay: "Wi-Fi repeater add-on", hostapd: "Wi-Fi repeater add-on", repeaterd: "Wi-Fi repeater add-on",
+  localonlyd: "local-only add-on", lightsd: "lights-only-when-watched add-on",
 };
 
 function Device() {
@@ -277,12 +287,12 @@ function Device() {
       <table><tbody><For each={rows()}>{(r) => <tr><td>{r[0]}</td><td>{r[1]}</td></tr>}</For></tbody></table>
       <Show when={ports().length}>
         <h3>Open ports</h3>
-        <table><tbody><For each={ports()}>{(l) => {
-          const [proto, port, prog] = l.split(" "), guess = PORTS[`${proto} ${port}`];
-          return <tr><td>{port}/{proto}</td><td>{prog == "?" ? "unknown program" : prog}{guess ? ` (${guess})` : ""}</td></tr>;
-        }}</For></tbody></table>
-        <p class="dim">Every port open to the network, as the camera itself lists them, with the program that opened it.
-          In brackets, what the port is believed to be.</p>
+        <table><tbody><For each={groupPorts(ports(), PROGS, PORTS, FIRMWARE)}>{(g) => <>
+          <tr><th colspan="2" class="grp">{g.title}</th></tr>
+          <For each={g.rows}>{(r) => <tr><td>{r.port}</td><td>{r.use}</td></tr>}</For>
+        </>}</For></tbody></table>
+        <p class="dim">Every port open to the network, as the camera itself lists them, grouped by the add-on or app
+          that opened it.</p>
       </Show>
       <div class="btns">
         <Button class="g" onClick={setClock}>Set time from this computer</Button>
