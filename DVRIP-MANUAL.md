@@ -354,7 +354,7 @@ The main image/exposure/day-night config. Values with "0x..." strings are parsed
 | AeSensitivity | int 1..10 (else 5) | 5 | isp 8 `camera_set_ae_sensitivity_chn`: stores it and sets the day/night switch delay to value−3 (0 below 4). Despite the name it tunes day/night switching, not AE. | (code) |
 | ApertureMode | hex bool | 0x0 | isp 0x1e SetAperture (auto iris). No iris on these lenses. | (code) |
 | BLCMode | hex bool | 0x0 | isp 2 SetBlc (backlight compensation). | (code) |
-| DayNightColor | hex 0..6 | 0x0 | isp 1 SetDncMode. X2C: 0 auto, 1 colour (IR off, filter day), 2 B/W (IR on), 3 auto two lights, 4 colour + white light, 5/6 = 0. R80: 0/6 auto but IR LEDs never on, 1 colour, 2 B/W with IR off, 3 per Camera.WhiteLight, 4 white LED always, 5 IR at night. See notes. | (code); behaviour per value seen in earlier write tests (re/daynight-ignored-X2C-WR.md, re/white-light-hang-R80X30-PQ.md) |
+| DayNightColor | hex 0..6 | 0x0 | isp 1 SetDncMode. X2C: 0 auto, 1 colour (IR off, filter day), 2 B/W (IR on), 3 auto two lights, 4 colour + white light, 5/6 = 0. R80: 0/6 auto but IR LEDs never on, 1 colour, 2 B/W with IR off, 3 per Camera.WhiteLight, 4 white LED always, 5 IR at night. See notes. | (code); behaviour per value seen in earlier write tests |
 | Day_nfLevel | int 0..5 | 3 | isp 0xd SetNrLevel (day noise reduction strength), clamped 0..5. | (code) |
 | Night_nfLevel | int 0..5 | 3 | isp 0xe SetNrLevel (night). | (code) |
 | DncThr | int 10..50 | 30 | isp 5 SetDncThr, clamped 10..50: day/night switch threshold, used only when the switch is not the soft-photosensitive path. | (code) |
@@ -379,7 +379,7 @@ Notes (all (code) unless marked):
 - Fix-up 0xa9114 runs on every set: ability 0x1e forces mirror/flip "0x0"; ability 0x58 + /mnt/custom/FixedConfig/Camera.cfg
   (without /mnt/mtd/NetFile/FlagChangeFixedConfig) keeps the stored Level, DayNightColor, IrcutSwap, PictureFlip,
   PictureMirror; **/mnt/mtd/Flags/KeepDayNightModeFlag keeps the stored DayNightColor**, so DayNightColor sets reply
-  100 but change nothing. X2C has this flag, so its DayNightColor cannot be changed over DVRIP. (tested, re/daynight-ignored-X2C-WR.md)
+  100 but change nothing. X2C has this flag, so its DayNightColor cannot be changed over DVRIP. (tested)
 - Apply 0xa4390: if FishLensParam LensType≠0 and mirror/flip changed, rewrites FishLensParam CenterOffsetX/Y as
   ImageWidth−X / ImageHeight−Y. DayNightColor update is skipped with ability 0x75 (and at boot with 0x9b); with abilities
   0x19+0xbf it is always sent as 3.
@@ -1030,8 +1030,8 @@ R80's TrackMotorUp "down" matches its upside-down tilt motor wiring only by name
 ## 6. Network, cloud and ONVIF (NetWork.*, Onvif.*, IPAdaptive.*, WIFINVR.*, Status.NatInfo, ...)
 
 Scope: every `NetWork.*` name, `Onvif.*`, `IPAdaptive.*`, `Frequent.Wifi`, `WIFINVR.*`, `OEMcfg.Correspondent`,
-`AppDowloadLink`, `Status.NatInfo`, legacy `NetPlat.*`. X2C = X2C-WR (2023 fw, `gh/x2c.r.c`), R80 = R80X30-PQ
-(2022 fw, `gh/garden.r.c`). Addresses are X2C unless marked R80. All addresses, MACs and credentials from live
+`AppDowloadLink`, `Status.NatInfo`, legacy `NetPlat.*`. X2C = X2C-WR (2023 fw), R80 = R80X30-PQ
+(2022 fw). Addresses are X2C unless marked R80. All addresses, MACs and credentials from live
 reads are masked; LAN values are written as `<lan>`.
 
 Common facts used below (code):
@@ -1469,7 +1469,7 @@ Code: X2C register 0x33fc8, apply cb 0x2fb48, DVRIP OPTimeZone handler 0xca5e0.
 
 | Field | Type, values | Default | What the firmware does | Sure |
 |---|---|---|---|---|
-| timeMin | int, signed minutes offset from UTC (east negative here) | -480, X2C live -480, R80 live -60 | The timezone. Apply cb FUN_0002fb48 compares to the current TZ and, on change, applies it to the system clock and flags reboot-needed. The legacy binary cmd 0x69 (onSetTimezone) also writes it (hemisphere+minutes, range < 0x2d1). Note sign: -480 = UTC+8 (China), -60 = UTC+1. | code, tested |
+| timeMin | int, signed minutes offset from UTC (east negative here) | -480 (China, the factory value) | The timezone. Apply cb FUN_0002fb48 compares to the current TZ and, on change, applies it to the system clock and flags reboot-needed. The legacy binary cmd 0x69 (onSetTimezone) also writes it (hemisphere+minutes, range < 0x2d1). Note sign: -480 = UTC+8 (China), -60 = UTC+1. | code, tested |
 | FirstUserTimeZone | int | 0 | "has the user set TZ once" marker. Stored only. | code, tested |
 
 ### System.ExUserMap
@@ -1492,7 +1492,7 @@ G-sensor (accelerometer) settings — for products that have one. GSenStatus/GSe
 GSensorConfigure driver call; GSenFunction selects the action. These XM530 cams have no G-sensor, so inert. (code, tested)
 
 ### System.ManualCloseEth
-Cameras: X2C only (registered R80? no — not in reg_garden; X2C read 100). Authority: none. Shape: object `{DisableEth0:bool}`.
+Cameras: X2C only (the R80 does not register it; X2C read 100). Authority: none. Shape: object `{DisableEth0:bool}`.
 Default false. Code: X2C register+read 0x11a90.
 When DisableEth0 true the wired eth0 interface is brought down (used on Wi-Fi-only operation). Read at network init.
 Live X2C false. (code, tested)
@@ -1948,7 +1948,7 @@ except where noted below.
 - **Image path to hardware is different (code).** On XM530 Sofia, `Camera.Param`/`ParamEx` values go to a separate
   `isp` process over a SysV message queue (section 3 intro). The G4-WR is a GK7202 with Goke's own ISP; the
   day/night switch and the white/IR LEDs are driven by GPIO pins from a separate process, not by XM's `isp msgN`
-  scheme (per `re/led-pins`, `re/white-light-hang-R80X30-PQ.md` context and `fw-addons/DEVELOPMENT.md`). So the
+  scheme (per `fw-addons/DEVELOPMENT.md`). So the
   **config fields and their meanings match, but the per-field "isp N" message numbers in section 3 are XM530-only**
   — the effect (e.g. `DayNightColor` mode, `IRCUTMode`, `WhiteLight.WorkMode`) is the same to the user, the
   internal delivery is not.
