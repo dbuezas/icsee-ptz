@@ -22,15 +22,13 @@ never touched.**
 ## Hardware and access
 
 - **Camera:** Xiongmai XM530V200 X2C-WR, 8 MB SPI flash (`xm_sfc` controller), Linux kernel 3.10.103+.
-- **Serial (UART):** FTDI adapter on the Mac at `/dev/cu.usbserial-A50285BI`, **115200 8N1**.
-  Set `XM_SERIAL_PORT` if yours is different.
+- **Serial (UART):** a USB serial adapter, **115200 8N1**. `serlib.py` takes the first `/dev/cu.usbserial-*`;
+  set `XM_SERIAL_PORT` to pick another.
 - **u-boot password:** `#Ux6@9V&4_Rz`. It is the generic one of these XM devices. `serlib.py` types it for you.
   To get in, send Ctrl+C during "Press Ctrl+C to stop autoboot" (it lasts only 1 s).
 - **Linux root password:** `xmhdipc` (XM default).
-- **Power watchdog:** the camera is plugged into a smart plug in Home Assistant
-  (its entity in `XM_HA_SWITCH`, e.g. `switch.camera_plug`; token in `~/.config/ha/token`).
-  `serlib.py` uses it to power-cycle the camera when u-boot hangs.
-  It never cuts the power during a flash write (see `flash_lock` in `serlib.py`).
+- **Power:** when u-boot does not answer, the scripts ask you to turn the camera off and on. While the flash is
+  written they say so: do not cut the power then.
 
 ## Flash map (8 MB)
 
@@ -96,8 +94,7 @@ python3 -I flash.py --write user custom     # only some of them: refused if the 
 ```
 
 For a partial write, `flash.py` first checks that the other partitions on the flash are the same build
-as `stock-firmware/` (see the warning at the top). Then, for each part, it does this: upload to RAM and check the CRC → (with `flash_lock`, so the plug
-never cuts the power) `sf erase` + `sf write` → read the flash back and check the CRC.
+as `stock-firmware/` (see the warning at the top). Then, for each part, it does this: upload to RAM and check the CRC → (the power must stay on from here) `sf erase` + `sf write` → read the flash back and check the CRC.
 If anything fails, it stops. u-boot stays intact.
 
 Make a backup with `fastdump.py` before the first write. Keep it outside the repo (`this-camera-backup/` is
@@ -112,7 +109,7 @@ restore the partitions you changed, between `0x40000` and `0x7B0000`.
 ## Files
 
 - `serlib.py`: serial port, log to `log.log` (watch it with `tail -f log.log`), and `ensure_uboot_wd()`
-  (gets into u-boot, power-cycles with the plug if it hangs).
+  (gets into u-boot, asks for a power cycle if it hangs).
 - `fastdump.py` / `fastload.py`: fast transfers (download / upload) with `dump.bin` / `recv.bin`.
 - `parts.py`: which part goes to which offset, and checks of the stock firmware's internal CRCs.
 - `flash.py`: the safe flasher, with the address lock (`SAFE_LO=0x40000`, `SAFE_HI=0x7B0000`).

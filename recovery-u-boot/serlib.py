@@ -1,24 +1,18 @@
 """Serial port helper for the XM530 camera.
 Appends ALL serial traffic (read and sent) to log.log, to watch live with tail -f.
 Reopens the port by itself if the FTDI adapter drops.
-Settings can be overridden with environment variables: XM_SERIAL_PORT, XM_HA_URL, XM_HA_SWITCH.
+The serial port is $XM_SERIAL_PORT, or else the first /dev/cu.usbserial-* (a USB serial adapter on a Mac).
 """
 
-import json, os, termios, threading, time, urllib.request
+import glob, os, termios, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PORT = os.environ.get("XM_SERIAL_PORT", "/dev/cu.usbserial-A50285BI")
+PORT = (
+    os.environ.get("XM_SERIAL_PORT")
+    or (sorted(glob.glob("/dev/cu.usbserial-*")) or ["/dev/cu.usbserial"])[0]
+)
 LOG_ALL = os.path.join(HERE, "log.log")
 PW = "#Ux6@9V&4_Rz"  # generic u-boot password of these XM cameras
-
-# Power-cycle watchdog: the camera is plugged into a smart plug in Home Assistant.
-HA_URL = os.environ.get("XM_HA_URL", "http://homeassistant.local:8123")
-HA_SWITCH = os.environ.get(
-    "XM_HA_SWITCH", ""
-)  # the smart plug's entity, e.g. switch.camera_plug
-HA_TOKEN_FILE = os.path.expanduser("~/.config/ha/token")
-# While this file exists, a flash write is in progress and the power is never cut (see flash_lock).
-FLASH_LOCK = os.path.join(HERE, "FLASH_WRITE_IN_PROGRESS")
 
 
 class Port:
@@ -135,68 +129,26 @@ class Port:
         self.send(c)
         return self.read_until("U-Boot>", timeout)
 
-    # --- Smart plug watchdog (Home Assistant) ---
-    # Never cuts the power while FLASH_LOCK exists: every script that writes the flash
-    # must create it before writing and remove it when done (see flash_lock()).
-    def power_cycle(self, off_s=4, wait_s=25):
-        """Cuts the power and catches u-boot. The UART is already reading and sending
-        Ctrl+C BEFORE the plug turns on: turn_on runs in another thread,
-        so the Home Assistant delay does not eat the 1 s of autoboot.
-        Returns True if it ended at the u-boot prompt."""
-        if os.path.exists(FLASH_LOCK):
-            self._stamp(
-                "power_cycle REFUSED: a flash write is in progress (FLASH_LOCK)"
-            )
-            return False
-        self._stamp("power_cycle: turning the plug off")
-        ha_switch("turn_off")
-        time.sleep(off_s)
-        self.read_for(0.1)  # drop the garbage from the power-off
-
-        def _on():
-            time.sleep(0.3)  # the Ctrl+C loop is already running
-            self._stamp("power_cycle: turning the plug on")
-            try:
-                ha_switch("turn_on")
-            except Exception as e:
-                self._stamp(f"turn_on failed: {e}")
-
-        threading.Thread(target=_on, daemon=True).start()
-        return self.ensure_uboot(catch_timeout=wait_s)
-
-    def ensure_uboot_wd(self, tries=3, wait_s=25):
-        """Like ensure_uboot, but if it does not answer, power-cycles with the plug and tries again."""
-        if self.ensure_uboot(catch_timeout=wait_s):
+    def ensure_uboot_wd(self, tries=3, wait_s=60):
+        """Like ensure_uboot, but if it does not answer, asks for a power cycle by hand and tries again."""
+        if self.ensure_uboot(catch_timeout=10):
             return True
         for _ in range(tries):
-            if os.path.exists(FLASH_LOCK):
-                return False
-            if self.power_cycle(wait_s=wait_s):
+            print(
+                "No u-boot prompt: turn the camera's power off and on now.", flush=True
+            )
+            self._stamp("waiting for a power cycle by hand")
+            if self.ensure_uboot(catch_timeout=wait_s):
                 return True
         return False
 
 
-def ha_switch(action):
-    if not HA_SWITCH:
-        raise SystemExit(
-            "power-cycle needs the smart plug's entity: XM_HA_SWITCH=switch.... "
-        )
-    tok = open(HA_TOKEN_FILE).read().strip()
-    req = urllib.request.Request(
-        f"{HA_URL}/api/services/switch/{action}",
-        method="POST",
-        data=json.dumps({"entity_id": HA_SWITCH}).encode(),
-        headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"},
-    )
-    urllib.request.urlopen(req, timeout=10).read()
-
-
 class flash_lock:
-    """with flash_lock(): ... -> while it lasts, power_cycle() refuses to run."""
+    """with flash_lock(): ... -> tells the user not to cut the power while the flash is written."""
 
     def __enter__(self):
-        open(FLASH_LOCK, "w").write(str(os.getpid()))
+        print("Writing the flash: do NOT cut the camera's power.", flush=True)
         return self
 
     def __exit__(self, *a):
-        os.remove(FLASH_LOCK)
+        print("Flash write finished.", flush=True)
