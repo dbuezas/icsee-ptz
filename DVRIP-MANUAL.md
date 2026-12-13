@@ -146,11 +146,13 @@ Every item here was traced in the Sofia code; live checks are marked (tested). V
 (documented, behaves as a normal remote-admin feature), **weak** (real hardening gap, but needs a valid login or
 local access), **backdoor risk** (reachable without proper authentication, or a non-device-specific secret).
 Short answer: no remote-unauthenticated code-exec over local DVRIP and no hidden hardcoded login were found in
-Sofia; the real issues are an **ineffective cloud off-switch** (the phone-home cannot be turned off over DVRIP), a
-**shared-key telnet unlock** plus a **cloud-delivered telnet enable** (both reachable only with a login or the XM
-cloud session, not from an anonymous LAN peer), and an **authenticated arbitrary file write**. All of them are
-neutralised by the one thing this deployment already does — block XM's servers and keep the cameras off untrusted
-networks behind a real password.
+Sofia. The real issues are a **partly-ineffective set of cloud switches** (the `DisableXmServerConn` "disable" group
+is read from defaults and does nothing over DVRIP, though the positive enables — NAT/P2P, push, online-upgrade — are
+honored; see section 2.4 / 6), **telnet-unlock plumbing that is inert on stock** (the firmware has the unlock
+commands but ships no `telnetd`, so they cannot open a shell until a daemon is added — section 2.2), and an
+**authenticated arbitrary file write** (section 2.3). None is reachable by an anonymous LAN peer, and all are
+neutralised by what this deployment already does — block XM's servers and keep the cameras behind a real password on
+a trusted network.
 
 ### Pre-login (unauthenticated) attack surface
 
@@ -181,34 +183,48 @@ ignores it unless the MAC matches its own. Three sub-actions:
 (reversible on reboot) for a host already on the same L2 segment that knows the MAC. **X2C-WR only** — the R80X30-PQ
 binary has no `0x7455/0x7456` branch (code).
 
-### 2. OPTelnetControl — telnet-root unlock (msg 0x7f8 → reply 0x7f9)
+### 2. Telnet "unlock" commands — and why they are inert on stock firmware
 
-Requires a logged-in session (not in the pre-login list). Sub-commands (code, `FUN_00163e70`):
+The firmware contains telnet-unlock logic, but **the stock image ships no telnet daemon**, so the unlock commands
+cannot by themselves give a shell. This is the key correction: the "unlock" flips flags and/or runs a command
+string, but there is no `telnetd` for it to start.
 
-- `GetSaftyCode`: reads a key blob from `/usr/bin/Squirrel/rs485/TelPubBase` and AES-processes a challenge
-  (`FUN_0017b940` key-setup, `FUN_0017c470` 128-byte blocks) using a **key fragment baked into the firmware**. That
-  fragment is **byte-identical across both XM530 builds and the Goke G4-WR** — it is a shared firmware constant, not
-  a per-device secret. (code; the literal is withheld here.)
-- `TelnetEnable {EnableKey}`: removes the disable-flag file `/mnt/mtd/Log/9530Disable`, which lets telnet run.
-- `TelnetDisEnable`: writes `/mnt/mtd/Log/9530Disable` ("close 9530 port!"), stopping telnet.
-- `Ability.TelnetDebugMode` (1360) reports whether the feature is present; live: `Open=false` on both (tested).
+**No telnetd in any stock image (tested, from the firmware images):**
 
-**Verdict: weak / shared-key debug feature, not a remote backdoor.** The unlock cannot be driven without a valid
-login, so it is not reachable by an unauthenticated attacker. But the challenge key is a shared firmware constant
-(the same value in every device of this family), so it is not a meaningful second factor — any party that has
-extracted the firmware key and can authenticate can enable telnet and get a root shell. This is exactly how the
-project's own telnet add-on works. It becomes a real backdoor-class risk only on a device left on default/weak
-credentials and exposed to untrusted networks. Present on all three models (code).
+| Model | busybox has `telnetd` applet? | standalone `telnetd` binary? | telnet-unlock command present? | **unlock gives a shell on stock?** |
+|---|---|---|---|---|
+| X2C-WR (XM530) | no (applet absent in `/bin/busybox`) | no (`/usr/bin` = armbenv, dvrHelper, isp, netinit, Sofia, Squirrel) | yes (OPTelnetControl, TelnetDebug, netip_telnet) | **no — nothing to run** |
+| R80X30-PQ (XM530) | no (applet list: `[ ash awk … w`, no `telnet*`) | no (`/usr/bin` = isp, Sofia, Squirrel) | yes | **no** |
+| G4-WR (Goke) | no (applet absent) | no (`/usr/bin` = App, EnvPartCheck, hostapd, netinit, ProductDefinition, Squirrel, XmDemux, XmDvrBox, XmEnv, XmGpio, xmmm, XmNetPhy, XmWlanDaemon) | yes (same logic inside `App`) | **no** |
 
-**Second route — cloud-delivered telnet enable (`netip_telnet`), X2C-WR only.** The RPS/NAT cloud module
-(`FUN_00114dd0`, the same code that dials `secu100.net`) also parses a `linktype` command arriving over the XM
-**cloud/relay link**: `netip_telnet` with `extrainfo.enable` flips an internal telnet-enable flag (sets
-`param_1+0x668`), and `service_enable_switch` carries a service blacklist. This path is **not** gated by a local
-DVRIP login — its authentication is the device's XM cloud session. So whoever controls the camera's cloud binding
-(XM, or an attacker who has taken over the account/relay) can turn telnet on remotely, without the local password.
-It only works while the camera is actually connected to the XM cloud — on this deployment the cloud is blocked, so
-it cannot fire — but it is a genuine remote-management capability and a strong reason to keep XM blocked at the
-network. The `netip_telnet`/`service_enable_switch` strings are absent from the R80X30-PQ build. (code)
+The project's **own telnet add-on works because it SHIPS a `telnetd` binary** (plus a launcher); it does not rely on
+these commands. So "this is how the add-on works" is wrong — the add-on supplies the missing daemon.
+
+**What the unlock commands actually do (code):**
+
+- **OPTelnetControl** (msg 0x7f8, `FUN_00163e70`), needs a login. `GetSaftyCode` returns an AES challenge derived
+  from `/usr/bin/Squirrel/rs485/TelPubBase` and a firmware-baked key fragment (byte-identical across both XM530
+  builds and the Goke — a shared constant, not per-device; literal withheld). `TelnetEnable` just **removes** the
+  flag file `/mnt/mtd/Log/9530Disable`; `TelnetDisEnable` **creates** it. **Nothing else in Sofia ever reads
+  `9530Disable`** (it is touched only inside this one handler) and no code spawns a daemon when it is absent, so on
+  stock firmware `TelnetEnable` changes a flag that starts nothing.
+- **TelnetDebugOpen / …OpenForever / …Close** (`FUN_0013f114`): set `Ability.TelnetDebugMode.Open` and call the SDK
+  hook `FUN_00018988` — which on the X2C build is a **stub that just returns −1** (and `LibXmDvr_Debug_*`, a logging
+  toggle). No daemon is started.
+- **netip_telnet / NetIPTelnet.Command** (`FUN_00114dd0` over the cloud/relay link; command path `FUN_00141a8c`):
+  sets an internal flag and, in the command path, runs a whitelisted command string (allows `cd`, `telnetd`,
+  `sleep`, `upgrader`, `cat /var/sofia.log`). If the command is `telnetd …` the firmware would exec it — but there
+  is no `telnetd` on disk, so it fails. This cloud path is **not** gated by a local DVRIP login (its authentication
+  is the device's XM cloud session), and the `netip_telnet`/`service_enable_switch` strings are **X2C-WR only**
+  (absent from the R80 build). (code)
+- `Ability.TelnetDebugMode` (1360) only reports the feature flag; live `Open=false` on both (tested).
+
+**Verdict: weak, and inert on stock.** None of these paths is reachable by an unauthenticated LAN peer (the local
+ones need a login; the cloud one needs the XM session). More importantly, on a factory camera they **cannot produce
+a shell**, because no telnet daemon is present — the unlock is latent plumbing that only becomes dangerous once a
+`telnetd` binary is added (as the project's add-on deliberately does, or as an attacker with the OPFile write +
+login could). The shared-key challenge is therefore not a "root backdoor" on stock firmware; it is a disabled
+debug hook. Keep the device on a real password and off untrusted networks regardless. (code, tested)
 
 ### 3. OPFile — flash file read/write (msg 0xdac → reply 0xdaf)
 
@@ -227,7 +243,7 @@ files under `/mnt/mtd` is a plausible persistence/code-path primitive.
 **Verdict: weak (authenticated arbitrary file write).** Needs a valid login; not an unauthenticated backdoor, but a
 genuine hardening gap (no path restriction). Present on all three models (code).
 
-### 4. Cloud / phone-home hosts and the broken off-switch
+### 4. Cloud / phone-home hosts and which switches actually work
 
 Hardcoded hosts in the binaries (strings + callers, code):
 
@@ -263,12 +279,32 @@ units, which is why those three sub-configs answer 607 (code, `FUN_0019f758` cto
 tested). The ordinary cloud configs (`PMS`, `DAS`, `DisableXmServerConn`) are registered on the normal boot path and
 answer 100.
 
-**Verdict: vendor cloud feature with an ineffective off-switch (weak).** Not malicious and not a remote entry point
-(the camera dials out; nothing dials in without the XM account), but a privacy-relevant control that silently does
-nothing over DVRIP. To actually stop the phone-home you must block the hosts at the network (what this deployment
-does), set `DisableAll` in `/mnt/mtd/FactoryCfg/NetWork.fac`, or keep the admin password empty (next item). The
-factory-SOAP registration carries a hardcoded line credential but has no reachable caller in the running firmware
-(code).
+**Not every cloud switch is a no-op — only the `DisableXmServerConn` "disable" group is.** Going switch by switch
+(reader traced in code; "honored" = the running service reads the stored/live value via `CFG_GET`, "ignored" =
+read via `CFG_GETDEFAULT` or never read). See section 6 for the per-field detail.
+
+| HA switch | Config field | `set` honored? | What it actually controls |
+|---|---|---|---|
+| cloud P2P / XMeye | `NetWork.Nat.NatEnable` | **honored** (CFG_GET, `OncfgNatChange`) | XMeye NAT/P2P direct-connect registration. Live `false` on both → P2P off |
+| cloud push | `NetWork.PMS.Enable` | **honored** (CFG_GET, "XmCloud PMS Start/Stop") | starts/stops the XM push client |
+| online upgrade / auto | `NetWork.OnlineUpgrade.Enable` / `AutoCheck` / `AutoUpgradeImp` | **honored** (CFG_GET, `FUN_001ad3dc`) | gates the online firmware check and auto-upgrade |
+| UPnP | `NetWork.Upnp.Enable` | **honored on R80** (CFG_GET); **absent on X2C** (607) | R80 LAN IGD port-mapping (not a phone-home) |
+| block all cloud | `NetWork.DisableXmServerConn.DisableAll` | **ignored** (CFG_GETDEFAULT) | would gate the whole XM cloud object; read from the default (`false`), so a DVRIP set does nothing |
+| block RPS | `…DisableRPS` | **ignored** (read from the GETDEFAULT blob) | would gate the RPS relay; RPS runs anyway (RPSConnError.txt) |
+| block DSS / NAT | `…DisableDSS` / `…DisableNAT` | **ignored** (never read at runtime) | no runtime reader at all |
+| DAS cloud | `NetWork.DAS.Enable` | **ignored** (registered, never read) | DAS feature not wired on these builds → no effect |
+
+So the user's instinct is right: the positive enables work. The **effective** HA switches are cloud-P2P
+(`Nat.NatEnable`), cloud-push (`PMS.Enable`), online/auto-upgrade (`OnlineUpgrade.*`) and, on the R80, UPnP. The
+**ineffective** ones are the whole `DisableXmServerConn` block-* group and `DAS.Enable`. Turning NAT and PMS off
+does stop XMeye P2P and push; but the **RPS relay still dials out** (it is gated only by `DisableRPS`, which is
+ignored), so a DVRIP set alone cannot fully silence the phone-home.
+
+**Verdict: mixed — honored enables, an ineffective disable-group (weak).** Not malicious and not a remote entry
+point (the camera dials out; nothing dials in without the XM account). To fully stop the phone-home, block the
+hosts at the network (what this deployment does), set `DisableAll` in `/mnt/mtd/FactoryCfg/NetWork.fac` (the default
+tree the code actually reads), or keep the admin password empty (next item). The factory-SOAP registration carries a
+hardcoded line credential but has no reachable caller in the running firmware (code).
 
 ### 5. 72-hour admin lock and empty-password cloud block (login, code)
 
@@ -1005,11 +1041,14 @@ Common facts used below (code):
 - Set results: flag 2 → Ret 603 (needs reboot), 0x20 → Ret 606 (rejected), 0x40 → 609, else 100.
   After Ret 603 the camera reboots itself after 10 s when the login type is DVRIP-NVR / Mobile / XmEye / Xm030 /
   DSS (not DVRIP-Web) (code).
-- **"Read from default" configs.** Some cloud configs are read by the firmware only through `CFG_GETDEFAULT`
-  (registered default merged with the OEM custom config), never from the stored user config. A DVRIP set of these
-  is stored and read back, but has **no effect** (code): `NetWork.DisableXmServerConn`, `NetWork.NetPubCfgDomain`,
-  `NetWork.NetCapsDomain`, and at boot `NetWork.OnlineUpgrade.Enable/ServerAddr/ServerPort` and `NetWork.NetDNS`
-  (initial copy).
+- **"Read from default" configs (DVRIP set ignored).** A few cloud configs are read by the firmware only through
+  `CFG_GETDEFAULT` (the registered/OEM default tree), never from the stored user config, so a DVRIP `set` is stored
+  and read back but has **no effect** (code): the whole `NetWork.DisableXmServerConn` group (DisableAll/DisableRPS;
+  DisableDSS/DisableNAT are never read at all), `NetWork.NetPubCfgDomain`, `NetWork.NetCapsDomain`, the
+  `NetWork.OnlineUpgrade` **ServerAddr/ServerPort** (the server address only), and `NetWork.NetDNS` (initial boot
+  copy). **Not** on this list, and therefore honored (read via `CFG_GET`): `NetWork.Nat.NatEnable`,
+  `NetWork.PMS.Enable`, and `NetWork.OnlineUpgrade.Enable/AutoCheck/AutoUpgradeImp`. `NetWork.DAS.Enable` has no
+  reader at all (stored-only, inert). See the switch-by-switch table in section 2.4.
 
 ### Cloud hosts (security summary)
 
@@ -1024,7 +1063,7 @@ Common facts used below (code):
 | caps.xmcsrv.net | capability server | NetWork.NetCapsDomain **default only** | code |
 | https://pub-tcs.secu100.net:5150/set | upload (FUN_0019c244) | hardcoded | code |
 | aiotsecu.com | FUN_00114670 | hardcoded | code |
-| upgrade.secu100.net :8083 | online upgrade check | NetWork.OnlineUpgrade (default wins at boot) | code |
+| upgrade.secu100.net :8083 | online upgrade check | NetWork.OnlineUpgrade: ServerAddr/Port from the default; Enable/AutoCheck/AutoUpgradeImp honored (stored) | code |
 | push.umeye.cn :80 | old PMS fields | NetWork.PMS.ServName/Port: **no reader found** | code |
 | time.windows.com, 0.pool.ntp.org, ntp-sz.chl.la, ntp-gwadar.cn list | NTP when NetNTP.TimeZone = 14 | hardcoded | code |
 | d.xmeye.net, itunes.apple.com | app download links only (text for the app) | AppDowloadLink | code |
@@ -1157,7 +1196,7 @@ apply FUN_0019b0a4. XMeye P2P (cloud NAT traversal).
 
 | Field | Type, values | Default | What the firmware does | Sure |
 |---|---|---|---|---|
-| NatEnable | bool | true. Both live false | starts the NAT timer / P2P. true→false returns 603 (reboot) | code, tested |
+| NatEnable | bool | true. Both live false | **honored** (read from the stored config via `CFG_GET`; apply `OncfgNatChange`): starts/stops the NAT timer / XMeye P2P. true→false returns 603 (reboot) | code, tested |
 | Addr / Port | host / int | "secu100.net" / 8765 | P2P server; the stored value is used | code |
 | XMeyeMTU | int | 1280 | P2P MTU | code |
 | DnsServer1 / DnsServer2 | "0x..." LE | 0xbc007c70 / 0xec845436 | public DNS used to resolve Addr (public IPs, not LAN) | code |
@@ -1190,28 +1229,30 @@ Cameras: both. Authority: NetConfig. Shape: object. Init in FUN_0019cb2c, apply 
 
 | Field | Type, values | Default | What the firmware does | Sure |
 |---|---|---|---|---|
-| Enable | bool | true. Both live false | runtime switch; **at boot overwritten from the default** | code, tested |
-| ServerAddr / ServerPort | host / int | upgrade.secu100.net / 8083 | same: default wins at boot | code |
-| AutoCheck | bool | true | periodic check | code |
-| AutoUpgradeImp | bool | true. Both live false | install important versions automatically | code, tested |
+| Enable | bool | true. Both live false | **honored**: the auto-upgrade checker (`FUN_001ad3dc`) reads the stored value via `CFG_GET` and also AND-gates the default Enable (`CFG_GETDEFAULT`) as a cloud-upgrade-supported check. No boot-time overwrite of the stored Enable was found | code, tested |
+| ServerAddr / ServerPort | host / int | upgrade.secu100.net / 8083 | taken from the **default** tree (GETDEFAULT) | code |
+| AutoCheck | bool | true | honored (stored, read by the same checker) — periodic check | code |
+| AutoUpgradeImp | bool | true. Both live false | honored (stored) — install important versions automatically | code, tested |
 | IgnoreAllVersion / IgnoreCurVersion / JustImpVersion | bool | true / false / false | update prompts | code |
 | IgnoreCurTime | — | not registered | read by code if present | code |
 
-On these units the default (OEM custom) already gives Enable false (tested); a user Enable=false on a camera whose
-default is true lasts only until reboot (code).
+So a DVRIP set of Enable / AutoCheck / AutoUpgradeImp **is consulted** by the upgrade checker (these are effective
+HA switches); only the server address comes from the default. Both cameras read Enable false live (tested).
 
 ### NetWork.PMS
 Cameras: both. Authority: NetConfig. Shape: object. Register FUN_000debb8.
 
 | Field | Type, values | Default | What the firmware does | Sure |
 |---|---|---|---|---|
-| Enable | bool | false | starts/stops PMS push in CXmCloud ("XmCloud PMS Stop") and enables the alarm push in FUN_000de3b8 | code, tested |
+| Enable | bool | false | **honored** (read from the stored config via `CFG_GET`): starts/stops PMS push in CXmCloud ("XmCloud PMS Start/Stop") and enables the alarm push in FUN_000de3b8 | code, tested |
 | PushInterval | int, s | 10 | minimum gap between pushes (×1000 ms, FUN_000de3b8) | code |
 | ServName / Port / BoxID | string / int / string | push.umeye.cn / 80 / "" | stored only, no reader found; real push hosts come from PMSConfig | code |
 
 ### NetWork.DAS
 Cameras: both. Authority: NetConfig. Fields Enable false, ServerAddr "10.2.1.58", Port 9400, UserName/Password
-(masked), DeviceID "123456". Registered and answered; **no consumer found** on either camera: stored only (code, tested).
+(masked), DeviceID "123456". Registered and answered, but **no reader found** on either camera (no `CFG_GET`/
+`CFG_GETDEFAULT` of `NetWork.DAS` anywhere): the `set` is **ignored** — DAS is stored-only, the feature is not wired
+into these builds (code, tested).
 
 ### NetWork.OpMode / NetWork.Ecostate
 Cameras: both. Authority: NetConfig. `OpMode {OpMode 0, OpStatus 0, OpValue 0}`, `Ecostate {EcoState 0}`
@@ -1684,11 +1725,13 @@ binary codes are in the table. Many change state — **never send them**.
 #### OPTelnetControl (`FUN_00163e70`) — security-relevant (code)
 
 `admin`-only. Sub-commands via `TelnetCommand`: `GetSaftyCode`, `TelnetEnable`, `TelnetDisEnable`, with `EnableKey`.
-Enabling requires a challenge/response: Sofia derives a code from an RSA key file under `/usr/bin/Squirrel/rs485/`
-and compares the client's `Code` (using firmware-baked key fragments, withheld, and a scratch file under /var). It
-also touches a `/mnt/mtd/Log/9530Disable` flag and can "close 9530 port". So telnet is unlockable over DVRIP only
-with the per-device key, not a fixed password. `Ability.TelnetDebugMode` (readable, 100 on both cameras) reports
-whether it is available.
+The challenge/response derives a code from `/usr/bin/Squirrel/rs485/TelPubBase` and a **firmware-baked key fragment
+that is shared across all devices of this family** (byte-identical on both XM530 builds and the Goke — it is *not* a
+per-device key). `TelnetEnable` only removes the `/mnt/mtd/Log/9530Disable` flag file; `TelnetDisEnable` recreates
+it. **Crucially, this does not start a shell on stock firmware: no `telnetd` binary or busybox telnet applet exists
+in any stock image, and nothing else reads `9530Disable`.** The command is latent plumbing — see the full analysis
+and the per-model table in section 2.2. `Ability.TelnetDebugMode` (readable, 100 on both cameras) reports whether
+the feature flag is set.
 
 #### Keepalive / encryption (code, tested)
 
@@ -1850,8 +1893,9 @@ true both. Full flag list with values is in `live/ab/SystemFunction.json` / `liv
 - Surprising / security-relevant findings:
   - **72-hour admin lock:** an unprovisioned camera (admin, empty password) blocks admin login and cloud after ~72 h
     uptime unless the client is an NVR/PCT type (`OnLogin`, reads `System.AccRestoreTime`).
-  - **OPTelnetControl** can enable telnet over DVRIP, but only with a per-device RSA challenge/response key (not a
-    fixed password); `Ability.TelnetDebugMode` says whether it exists.
+  - **Telnet unlock is inert on stock:** OPTelnetControl / TelnetDebug / netip_telnet exist, but no stock image ships
+    a `telnetd`, so they cannot open a shell by themselves; the challenge key is a shared firmware constant, not a
+    per-device key. See section 2.2.
   - **OPFile (0xdac)** is a general file put/delete into flash, guarded only by a path-prefix allow-list.
   - **Password recovery** (`SetNewPassword` via security question / email verify code) is reachable in the pre-login
     allow-list (codes 0x672/0x67c), i.e. before authentication.
@@ -1922,7 +1966,7 @@ The G4-WR carries XM's security surface almost unchanged (code, strings in `App`
 |---|---|---|
 | AUTOSEARCH / "change ip by(mac)" broadcast (`DVRIP-AutoSearch`) | present | same handler |
 | **Magic-port IP-filter-disable** sub-branch of that handler | **absent** (no "ip fileter"/"close ip" string) | X2C/R80 have it (admin-password-gated); G4-WR does not |
-| OPTelnetControl `GetSaftyCode` encrypted-telnet unlock (`/usr/bin/Squirrel/rs485/`, `TelPubBase`, key fragment (a shared firmware constant, withheld)) | present (TelPubBase at `/mnt/mtd/Log/TelPubBase`) | **identical scheme and same hardcoded key fragment** as Sofia |
+| OPTelnetControl `GetSaftyCode` encrypted-telnet unlock (`/usr/bin/Squirrel/rs485/`, `TelPubBase`, shared key fragment, withheld) | present, but **no `telnetd` in the Goke stock image** (busybox has no telnet applet; `/usr/bin` has none) → unlock is inert on stock, same as XM530 | **identical scheme and same hardcoded key fragment** as Sofia; both inert without an added daemon |
 | OPFile / OPFileTrans / OPFileQuery flash file ops | present | same |
 | Hardcoded XM cloud hosts: `access-{alc,dss,pms,rps}.secu100.net`, `caps.xmcsrv.net`, `mac.secu100.net`; DDNS `ip.3322.net`, `dynupdate.no-ip.com`, `hphwebservice.oray.net`, `myiplist.com`; OCX `secu-link.com` | present | same family; gated by `NetWork.DisableXmServerConn DisableAll` (`CXmCloud::Start` logs it) |
 | Empty-admin-password → cloud (NAT/RPS) disabled | present (`---admin empty pwd, forbid NAT and RPS!`) | same |
@@ -2089,11 +2133,11 @@ X2C adds a small number not present on R80: `0x5f6` (1526), `0x623` (1571), `0x7
 
 ### Security-relevant differences (the important part)
 
-Both builds carry the same core security surface: `OPTelnetControl` telnet-unlock
-(reads `/usr/bin/Squirrel/rs485/TelPubBase`, deobfuscated with the firmware-baked key
-a firmware-baked key fragment, byte-identical on both), DAS cloud login, pre-login password recovery
-(`SetNewPassword` via 0x672/0x67c), the 72-hour admin lock, and the authority-table gate. The
-deltas:
+Both builds carry the same core security surface: the `OPTelnetControl` telnet-unlock
+(reads `/usr/bin/Squirrel/rs485/TelPubBase`, a firmware-baked key fragment byte-identical on both —
+**but inert on stock: neither image ships a `telnetd`**, see section 2.2), DAS cloud login, pre-login
+password recovery (`SetNewPassword` via 0x672/0x67c), the 72-hour admin lock, and the authority-table
+gate. The deltas:
 
 - **IP-filter-disable magic packet — X2C-WR only.** The broadcast IP-search handler
   (`CIPSearch::DealMsg`) on X2C has an extra branch: when the request's `HttpPort` == 29781
@@ -2103,8 +2147,9 @@ deltas:
   handler has the change-IP-by-MAC path but **no** filter-disable branch (`"need close ip fileter"`
   string and the 0x7455/0x7456 constants are absent). (code)
 - **`netip_telnet` link-control telnet route — X2C-WR only.** X2C has a second telnet-enable path
-  via the link-control message (`linktype` = `service_enable_switch` / `netip_telnet`); the string
-  is absent on R80, which only has `OPTelnetControl`. (code)
+  via the cloud/relay link-control message (`linktype` = `service_enable_switch` / `netip_telnet`),
+  authenticated by the XM cloud session rather than a local login; the string is absent on R80, which
+  only has `OPTelnetControl`. Like the others it is inert on stock (no `telnetd` to run). (code)
 - **Extra hardcoded cloud/factory hosts — R80X30-PQ only.** R80 contains literal hosts that no
   config field controls: `logsvr.xmcsrv.net`, `mac.secu100.net`, `xmcloud.xmsecu.com`, and a
   factory SOAP server at a fixed IP (121.43.188.x). None of these strings appear in the X2C binary.
@@ -2124,10 +2169,10 @@ deltas:
   NAT/alarm-center), SmartH264, white-light + double-light, NVR/decoder command block, and extra
   hardcoded XM cloud/factory hosts. The 2023 X2C-WR is a trimmed IPC build that refuses all of
   that over DVRIP (607) and advertises none of it in `SystemFunction`.
-- Security deltas: the broadcast **IP-filter-disable magic packet (29781/29782)** and the
-  **`netip_telnet`** second telnet route are **X2C-only** (both admin-gated); the extra
+- Security deltas: the broadcast **IP-filter-disable magic packet (29781/29782)** (admin-gated) and
+  the **`netip_telnet`** second telnet route (cloud-session gated) are **X2C-only**; the extra
   **hardcoded cloud/factory hosts** and the **wider network-server surface + connection-load
   self-reboot** are **R80-only**. The shared telnet-unlock scheme (`OPTelnetControl` + baked key)
-  is identical on both.
+  is identical on both — and inert on both, since neither stock image ships a `telnetd`.
 - X2C adds a handful of newer features (SmartApp human detect, soft-photosensitive, in-volume set,
   PTZ-direction control, new device-info); R80 lacks them.
