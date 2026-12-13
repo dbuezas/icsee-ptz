@@ -405,6 +405,9 @@
       "lights_only_when_watched": {
         "name": "Licht nur beim Zuschauen"
       },
+      "local_only": {
+        "name": "Nur-lokal-Modus (sperrt das Internet)"
+      },
       "backlight_compensation": {
         "name": "Bild: Gegenlichtkorrektur"
       }

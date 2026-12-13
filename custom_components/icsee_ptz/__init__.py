@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import asdict
 import logging
 
@@ -169,19 +170,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ICSeeConfigEntry) -> boo
     addons: dict[str, AddonCoordinator] = {}
     # the add-ons' API takes only admin's login
     if entry.data[CONF_USERNAME] == "admin":
-        for name in ADDONS:
-            addon = AddonCoordinator(
+        candidates = [
+            AddonCoordinator(
                 hass, entry, entry.data[CONF_HOST], entry.data[CONF_PASSWORD], name
             )
-            try:
-                found = await addon.async_probe()
-            except BaseException:
-                device.close()
-                raise
+            for name in ADDONS
+        ]
+        try:  # at once: each probe may wait for its timeout
+            results = await asyncio.gather(*(a.async_probe() for a in candidates))
+        except BaseException:
+            device.close()
+            raise
+        for addon, found in zip(candidates, results):
             if found is None:
                 entry.async_on_unload(addon.async_probe_later())
             if found:
-                addons[name] = addon
+                addons[addon.addon] = addon
     entry.runtime_data = ICSeeData(
         device=device, coordinator=coordinator, addons=addons
     )

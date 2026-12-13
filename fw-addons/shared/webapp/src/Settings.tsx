@@ -231,7 +231,7 @@ function Device() {
         <Button class="d" onClick={reboot}>Reboot</Button>
       </div>
       {/* the server takes only admin's login: another user's hash would count as a failed admin login in Sofia */}
-      <Show when={auth()?.u == "admin"}><Repeater /><LightsOnlyWhenWatched /><LightPins /></Show>
+      <Show when={auth()?.u == "admin"}><Repeater /><LightsOnlyWhenWatched /><LocalOnly /><LightPins /></Show>
       <Backup />
     </>
   );
@@ -303,6 +303,21 @@ function LightsOnlyWhenWatched() {
       <Show when={msg().bad}><p class="err">{msg().t}</p></Show>
       <p class="dim">At night, the infrared and white lights stay off while no one watches the video and nothing is
         recorded to the SD card. They come on as soon as someone starts watching.</p>
+    </Show>
+  );
+}
+
+// The local-only add-on: its on/off switch.
+function LocalOnly() {
+  const { conf, msg, onSwitch } = addonConf("local-only");
+  return (
+    <Show when={conf()}>
+      <h3>Local-only mode</h3>
+      {onSwitch()}
+      <Show when={msg().bad}><p class="err">{msg().t}</p></Show>
+      <p class="dim">Cuts the camera off from the internet: no cloud, no P2P, no internet time. Everything on your
+        network keeps working, the Wi-Fi repeater too. Connections already open stay open until the next reboot. A
+        factory reset turns it off.</p>
     </Show>
   );
 }

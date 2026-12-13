@@ -405,6 +405,9 @@
       "lights_only_when_watched": {
         "name": "Luces solo cuando alguien mira"
       },
+      "local_only": {
+        "name": "Modo local (bloquea internet)"
+      },
       "backlight_compensation": {
         "name": "Imagen: compensación de contraluz"
       }

@@ -38,7 +38,8 @@ TIMEOUT = aiohttp.ClientTimeout(total=5)
 
 WIFI_REPEATER = "wifi-repeater"
 LIGHTS_ONLY_WHEN_WATCHED = "lights-only-when-watched"
-ADDONS = (WIFI_REPEATER, LIGHTS_ONLY_WHEN_WATCHED)
+LOCAL_ONLY = "local-only"
+ADDONS = (WIFI_REPEATER, LIGHTS_ONLY_WHEN_WATCHED, LOCAL_ONLY)
 
 KEY_ENABLED = "enabled"
 KEY_SSID = "ssid"
