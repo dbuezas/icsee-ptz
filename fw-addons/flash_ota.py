@@ -16,14 +16,17 @@
 # Success (exit 0) means the camera acknowledged every block and the last packet; it then writes the image and reboots by
 # itself. Anything else exits 1.
 #
-# Usage: flash_ota.py ALL.bin HOST [--user U] [--pass P] [--port 34567]
+# Usage: flash_ota.py ALL.bin HOST [--user U] [--pass P] [--port 34567] [--no-addons-account]
 #   Defaults: user admin, empty password.
+# Before the upload it makes (or repairs) the "addons" account the add-ons log in with (addons_account.py); a failure
+# there is printed and does not stop the flash. --no-addons-account skips it.
 import sys, os, asyncio
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # append (not insert): the integration dir has a select.py that would shadow stdlib select
 sys.path.append(os.path.join(HERE, "..", "custom_components", "icsee_ptz"))
 from asyncio_dvrip import DVRIPCam  # noqa: E402
+import addons_account  # noqa: E402
 
 
 def getopt(flag, default):
@@ -55,6 +58,11 @@ async def main():
     if not await c.login(asyncio.get_event_loop(), keepalive=False):
         print("LOGIN FAILED")
         sys.exit(1)
+    if "--no-addons-account" not in sys.argv:
+        try:
+            print(await addons_account.ensure(c, host, port))
+        except Exception as e:  # the flash does not depend on it
+            print("add-ons account: FAILED:", e)
     print(f"flashing {os.path.basename(img)} to {host} -- do NOT cut power")
     res = await c.upgrade(img, 0x8000, lambda s: print(s, flush=True))
     try:

@@ -72,6 +72,21 @@ Passwords:
 - `TELNET_PASS`: telnet only.
 - `ADDONS_PASS` (optional): the `rtsp` and `onvif` add-ons. Without it they are open ([`xm530/rtsp/README.md`](xm530/rtsp/README.md#password-optional)).
 
+### The add-ons' own camera account
+
+The add-ons that talk to the camera's main program (`mqtt-onvif-events`, `rtsp`, `onvif`) log in to it over DVRIP as
+the user `addons`. They do not use admin: once the admin password is changed, these firmwares keep the new one
+only encrypted (`PasswordV2` in `/mnt/mtd/Config/Account1`), so the add-ons cannot read a login that works.
+
+- The account is in the admin group, with a random login. Its login is in the account's own *Memo* field
+  (`add-ons key XXXXXXXX`), where the add-ons read it. Only root on the camera reads that file, and over DVRIP only an
+  admin sees the users.
+- It stays when the admin password changes, and when a firmware is flashed.
+- `flash_ota.py` makes it before each flash. For a camera that is already flashed: `./addons_account.py CAMERA_IP --pass ...`.
+- After a factory reset the account is gone and admin has no password. Then the add-ons log in as admin and make
+  the account themselves, before anybody sets a password in the app.
+- Without the account, they still try admin (the right login while the admin password was never changed).
+
 ## Writing an add-on
 
 An add-on is a folder with an `install.sh`, in `shared/` (every camera) or in a chip folder. `build.sh` sources it in

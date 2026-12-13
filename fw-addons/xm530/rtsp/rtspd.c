@@ -155,8 +155,8 @@ static void stream_close(stream_t *s) {
         if (C[i].fd >= 0 && C[i].stream == (int)(s - S)) C[i].need_key = 1;
 }
 
-// Connect to Sofia on loopback and log in as admin with one password hash. The socket, or -1; *session is set.
-static int stream_login(const char *hash, uint32_t *session) {
+// Connect to Sofia on loopback and log in with one user and password hash. The socket, or -1; *session is set.
+static int stream_login(const sofia_login_t *l, uint32_t *session) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return -1;
     struct timeval tv = {3, 0};
@@ -166,7 +166,7 @@ static int stream_login(const char *hash, uint32_t *session) {
     a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (connect(fd, (struct sockaddr *)&a, sizeof a)) { close(fd); return -1; }
     char json[256];
-    snprintf(json, sizeof json, "{\"EncryptType\":\"MD5\",\"LoginType\":\"DVRIP-Web\",\"PassWord\":\"%s\",\"UserName\":\"admin\"}", hash);
+    snprintf(json, sizeof json, "{\"EncryptType\":\"MD5\",\"LoginType\":\"DVRIP-Web\",\"PassWord\":\"%s\",\"UserName\":\"%s\"}", l->hash, l->user);
     char *r = dvrip_send(fd, 0, 0, 1000, json) ? NULL : dvrip_reply(fd);
     const char *sid = r ? strstr(r, "\"SessionID\"") : NULL;
     if (!ret_ok(r) || !sid || !(sid = strstr(sid + 11, "0x"))) { free(r); close(fd); return -1; }
@@ -177,11 +177,12 @@ static int stream_login(const char *hash, uint32_t *session) {
 
 static int stream_open(stream_t *s) {
     s->last_try = time(NULL);
-    char json[512], h[3][9];
+    char json[512];
+    sofia_login_t l[SOFIA_LOGINS];
     uint32_t session = 0;
-    int fd = -1, n = sofia_admin_hashes(h);    // the camera's own admin, whatever its password is (sofia.h)
+    int fd = -1, n = sofia_logins(l);    // the add-ons account, or admin (sofia.h)
     for (int i = 0; i < n && fd < 0; i++)
-        if ((fd = stream_login(h[i], &session)) >= 0) sofia_hash_worked(h[i]);
+        if ((fd = stream_login(&l[i], &session)) >= 0) sofia_login_worked(&l[i]);
     if (fd < 0) return -1;
 
     char *r;

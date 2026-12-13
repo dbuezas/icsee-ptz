@@ -30,7 +30,7 @@ name is a symlink to it, and `onvif_multi.c` runs the program the symlink names.
 - Video: the stream `url=` lines point at port 554. The X2C-WR build has no RTSP server, so build with the
   `rtsp` add-on too (`TELNET_PASS=... ./build.sh <all.bin> telnet onvif rtsp`); without it the NVR gets PTZ only.
 - `onvif.conf`: a template. `@PASS@` in the stream `url=` lines becomes the add-on password (empty when there is none). Set `width`/`height` to the real stream sizes.
-- **Login:** see *Password* below. `ptz_move` always logs in to Sofia with the camera's own admin hash (`/mnt/mtd/Config/Account1`), so it works with any iCSee password.
+- **Login:** see *Password* below. `ptz_move` logs in to Sofia with the add-ons' own camera account ([`../../README.md`](../../README.md#the-add-ons-own-camera-account)), so it works with any iCSee password.
 - In the NVR, add the camera by ONVIF at `http://<camera-ip>:8080/onvif/device_service`.
 
 `start.sh` starts WS-Discovery and the event server on the interface of the default route, and restarts them when
