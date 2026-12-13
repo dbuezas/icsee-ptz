@@ -282,6 +282,7 @@ Entities only appear if the camera supports them.
 | **Firmware add-ons** | | |
 | Wi-Fi repeater / Wi-Fi repeater name / Wi-Fi repeater password | switch/text | On / off, network name and WPA2 password of the [Wi-Fi repeater add-on](fw-addons/shared/wifi-repeater/README.md). The password's state is a mask (`********`), never the password. |
 | Lights only when watched | switch | On / off of the [lights-only-when-watched add-on](fw-addons/shared/lights-only-when-watched/README.md): at night the IR and white lights stay off while no one watches the video. |
+| Local-only mode (blocks the internet) | switch | On / off of the [local-only add-on](fw-addons/shared/local-only/README.md): the camera's own programs cannot reach the internet (cloud, P2P, internet time); everything local keeps working. Off by default; a factory reset turns it off. While on, set the clock with *Clock synchronize*. |
 | **Security** | | |
 | RTSP server | switch | The camera's RTSP video server (port 554). Needed for the camera entities without a full go2rtc. |
 | Cloud access (P2P) | switch | The XMEye/ICSee cloud connection that lets the apps reach the camera from anywhere. Turn it off if you only use it at home. |

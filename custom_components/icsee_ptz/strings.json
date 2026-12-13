@@ -410,6 +410,9 @@
       "lights_only_when_watched": {
         "name": "Lights only when watched"
       },
+      "local_only": {
+        "name": "Local-only mode (blocks the internet)"
+      },
       "backlight_compensation": {
         "name": "Image backlight compensation"
       }

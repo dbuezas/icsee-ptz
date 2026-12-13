@@ -18,9 +18,9 @@ The add-ons I run on my own cameras. `telnet` is for developers: a way back in i
 
 | Camera | Add-ons |
 |---|---|
-| X2C-WR | `rtsp` `onvif` `mqtt-onvif-events` `full-sensor-view` `digital-zoom` `webapp` `full-frame-rate` `wifi-repeater` `lights-only-when-watched`, `telnet` (for devs) |
-| R80X30-PQ | `faster-wifi-reconnection` `mqtt-onvif-events` `webapp` `full-frame-rate` `wifi-repeater` `lights-only-when-watched`, `telnet` (for devs) |
-| G4-WR | `full-frame-rate` `webapp` `wifi-repeater` `light-pins`, `telnet` (for devs) |
+| X2C-WR | `rtsp` `onvif` `mqtt-onvif-events` `full-sensor-view` `digital-zoom` `webapp` `full-frame-rate` `wifi-repeater` `lights-only-when-watched` `local-only`, `telnet` (for devs) |
+| R80X30-PQ | `faster-wifi-reconnection` `mqtt-onvif-events` `webapp` `full-frame-rate` `wifi-repeater` `lights-only-when-watched` `local-only`, `telnet` (for devs) |
+| G4-WR | `full-frame-rate` `webapp` `wifi-repeater` `light-pins` `local-only`, `telnet` (for devs) |
 
 On the XM530 cameras I also build with `REPLACE_VOICE=male` (male voice prompts, see [`xm530/voices/`](xm530/voices/README.md)).
 
@@ -82,6 +82,7 @@ packed with `goke/xmpack.py` ([`goke/README.md`](goke/README.md#flash-with-the-v
 | [`wifi-repeater`](shared/wifi-repeater/README.md) | all | The camera repeats its Wi-Fi as a second network, on the same LAN: clients get home addresses, `.local` names work. |
 | [`full-frame-rate`](shared/full-frame-rate/README.md) | all | 25 fps instead of about 12 on the main stream; on the G4-WR also a real 1080P main stream size. |
 | [`lights-only-when-watched`](shared/lights-only-when-watched/README.md) | X2C-WR, R80X30-PQ | At night the infrared and white lights stay off while no one watches the video and nothing is recorded to the SD card. |
+| [`local-only`](shared/local-only/README.md) | all | A switch that cuts the camera's own programs off from the internet (cloud, P2P, phone-home); everything local keeps working. Off by default; a factory reset turns it off. |
 | [`light-pins`](goke/light-pins/README.md) | G4-WR | The web app's light pins panel (the XM530 cameras get it from `lights-only-when-watched`): the IR-cut filter by hand. |
 
 `build.sh` refuses the XM530 add-ons on the Goke. Most of them only speak DVRIP to the camera's main program, so they

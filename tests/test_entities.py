@@ -1016,6 +1016,7 @@ async def test_no_wifi_repeater_without_addon(
     assert hass.states.get("switch.garten_wi_fi_repeater") is None
     assert hass.states.get("text.garten_wi_fi_repeater_name") is None
     assert hass.states.get("switch.garten_lights_only_when_watched") is None
+    assert hass.states.get("switch.garten_local_only_mode_blocks_the_internet") is None
 
 
 async def test_wifi_repeater_not_for_other_users(
@@ -1194,3 +1195,19 @@ async def test_lights_only_when_watched(
     assert hass.states.get("switch.garten_lights_only_when_watched").state == "off"
     entry = er.async_get(hass).async_get("switch.garten_lights_only_when_watched")
     assert entry.unique_id == f"{SERIAL}_lights_only_when_watched_enabled"
+
+
+async def test_local_only(hass: HomeAssistant, mock_device, config_entry) -> None:
+    """The local-only switch: the camera's boot writes enabled=0, so it starts off."""
+    mock_device.addon_conf["local-only"] = "enabled=0\n"
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    entity_id = "switch.garten_local_only_mode_blocks_the_internet"
+    assert hass.states.get(entity_id).state == "off"
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": entity_id}, blocking=True
+    )
+    assert mock_device.http_requests[-1] == ("local-only", "PUT", "enabled=1\n")
+    assert hass.states.get(entity_id).state == "on"

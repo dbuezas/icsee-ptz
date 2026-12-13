@@ -7,7 +7,7 @@ For users: [README.md](README.md). The Home Assistant integration has its own no
   [The add-ons' camera account](#the-add-ons-camera-account)
 - Chips: [xm530](#xm530) · [goke](#goke)
 - Add-ons: [telnet](#telnet) · [webapp](#webapp) · [wifi-repeater](#wifi-repeater) ·
-  [full-frame-rate](#full-frame-rate) · [lights-only-when-watched](#lights-only-when-watched) ·
+  [full-frame-rate](#full-frame-rate) · [lights-only-when-watched](#lights-only-when-watched) · [local-only](#local-only) ·
   [light-pins](#light-pins) · [telnet-sd](#telnet-sd) · [digital-zoom](#digital-zoom) ·
   [faster-wifi-reconnection](#faster-wifi-reconnection) · [full-sensor-view](#full-sensor-view) ·
   [mqtt-onvif-events](#mqtt-onvif-events) · [onvif](#onvif) · [rtsp](#rtsp) · [voices](#voices)
@@ -20,10 +20,13 @@ On the Mac, once:
 ```sh
 brew tap messense/macos-cross-toolchains
 brew install messense/macos-cross-toolchains/arm-unknown-linux-musleabihf
+brew install messense/macos-cross-toolchains/arm-unknown-linux-gnueabi   # only for the local-only add-on
 brew install squashfs        # mksquashfs / unsquashfs
 ```
 
 The binaries are built **static** against musl, so they run on the cameras' uClibc systems without extra libraries.
+The one exception is the `local-only` add-on's preload library, built with the soft-float compiler (see
+[local-only](#local-only)).
 For the XM530 cameras with a cramfs `/usr`, `mkcramfs` and `cramfsck` (prebuilt for macOS arm64) are in
 [`../recovery-u-boot/bin/`](../recovery-u-boot/README.md). The `webapp` add-on needs [`bun`](https://bun.sh) to build
 the page.
@@ -353,6 +356,35 @@ pins only pulse for about 0.2 s and the PTZ motors' pins switch every few tens o
 On the G4-WR no output pin changes when the infrared comes on (only GPIO 57, the light sensor input), its two PWM
 outputs do not drive the LEDs, and App's GPIO 16 (`IR_CTRL`) does not turn them off: they follow their own light
 sensor in hardware.
+
+## local-only
+
+The cameras have no netfilter (no `iptables`, no firewall in the kernel) and no policy routing, and a route change
+would also cut the [wifi-repeater](#wifi-repeater)'s clients, whose traffic the camera routes. So the add-on works
+inside the camera's own programs instead: a preload library.
+
+- `install.sh` adds one line to the boot script, before the main program starts:
+  `export LD_PRELOAD=/usr/lib/localonly.so`. The main program (Sofia, App) and every dynamic program started after
+  it load [`localonly.c`](shared/local-only/localonly.c) first, so its `connect()`, `sendto()` and `sendmsg()`
+  replace the C library's. All the cameras' programs are dynamic, against uClibc 0.9.33.
+- Each call to an address outside the local network (list in `localonly.c`) reads
+  `/mnt/mtd/Config/local-only.conf`; with `enabled=1` it fails with `ENETUNREACH`. Local calls never read the file.
+  The file is the only state: no daemon, no cache, so a change applies to the next call.
+- The same boot line writes `enabled=0` when the file is missing (first boot, after a factory reset), because the
+  web app and Home Assistant read a missing `enabled` as on. The library reads a missing file as off.
+- A factory reset empties `/mnt/mtd/Config` (Sofia's reset paths delete everything in it, files and folders), so
+  the switch goes off.
+- The library uses no C library: it calls the kernel directly (`svc 0`) and takes `errno` from the camera's
+  `__errno_location()`. So one 2.4 KB build fits every camera. It needs the soft-float EABI flags of the cameras'
+  programs and a SysV hash table (`--hash-style=sysv`), since uClibc's loader does not read GNU hash tables.
+
+Not covered: the C library's resolver calls the kernel without going through `sendto()`, so DNS questions still go
+out (to the DNS servers in `/etc/resolv.conf`); static programs (only my own add-ons, which talk to the local
+network only); connections opened before the switch.
+
+Test it without flashing: copy a build made with `-DCONF='"/var/lo-test.conf"'` to `/var`, then
+`LD_PRELOAD=/var/lotest.so ping -c1 1.1.1.1` with `enabled=1` in that file answers `Network is unreachable` at
+once, and a ping to the router still works.
 
 ## light-pins
 

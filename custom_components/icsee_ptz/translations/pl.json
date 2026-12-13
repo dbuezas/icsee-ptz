@@ -410,6 +410,9 @@
       "lights_only_when_watched": {
         "name": "Światło tylko podczas oglądania"
       },
+      "local_only": {
+        "name": "Tryb tylko lokalny (blokuje internet)"
+      },
       "backlight_compensation": {
         "name": "Kompensacja podświetlenia obrazu"
       }
