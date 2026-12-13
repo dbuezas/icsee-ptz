@@ -13,7 +13,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.icsee_ptz.const import DOMAIN
-from custom_components.icsee_ptz.wifi_repeater import parse_conf
+from custom_components.icsee_ptz.addon import parse_conf
 from custom_components.icsee_ptz.device import (
     AuthFailed,
     CannotConnect,
@@ -68,8 +68,8 @@ class FakeDevice:
         self.async_force_frame = AsyncMock()
         self.async_remote_ctrl = AsyncMock()
         self.async_talk = AsyncMock()
-        # the Wi-Fi repeater add-on config served over HTTP (None: no add-on)
-        self.repeater_conf: str | None = None
+        # the add-ons' config files served over HTTP, by add-on name (missing: no add-on)
+        self.addon_conf: dict[str, str] = {}
         self.http_error: BaseException | None = None  # raised by the next HTTP requests
         self.http_requests: list[tuple[str, str | None]] = []
         self._alarm_callbacks: list = []
@@ -103,25 +103,25 @@ class FakeDevice:
         for cb in list(self._alarm_callbacks):
             cb(what)
 
-    async def http_request(self, method: str, body: str | None = None):
-        """Like the add-on web app's GET / PUT /addon/wifi-repeater."""
-        self.http_requests.append((method, body))
+    async def http_request(self, addon: str, method: str, body: str | None = None):
+        """Like the add-on web app's GET / PUT /addon/NAME."""
+        self.http_requests.append((addon, method, body))
         if self.offline:
             raise TimeoutError
         if self.http_error:
             raise self.http_error
-        if self.repeater_conf is None:
+        if addon not in self.addon_conf:
             return 404, ""
         if method == "PUT":
             new = parse_conf(body or "")
             lines = [
                 line
-                for line in self.repeater_conf.splitlines()
+                for line in self.addon_conf[addon].splitlines()
                 if line and line.partition("=")[0] not in new
             ]
             lines += [f"{k}={v}" for k, v in new.items()]
-            self.repeater_conf = "".join(f"{line}\n" for line in lines)
-        return 200, self.repeater_conf
+            self.addon_conf[addon] = "".join(f"{line}\n" for line in lines)
+        return 200, self.addon_conf[addon]
 
     # configs
     def _split(self, name: str) -> tuple[str, int | None]:
@@ -182,6 +182,10 @@ def fake_device() -> FakeDevice:
 
 @pytest.fixture
 def mock_device(fake_device: FakeDevice):
+
+    async def fake_request(coordinator, method: str, body: str | None = None):
+        return await fake_device.http_request(coordinator.addon, method, body)
+
     with (
         patch("custom_components.icsee_ptz.ICSeeDevice", return_value=fake_device),
         patch(
@@ -197,8 +201,8 @@ def mock_device(fake_device: FakeDevice):
             return_value="b4:fb:e3:00:00:01",
         ),
         patch(
-            "custom_components.icsee_ptz.wifi_repeater.WifiRepeaterCoordinator._request",
-            side_effect=fake_device.http_request,
+            "custom_components.icsee_ptz.addon.AddonCoordinator._request",
+            new=fake_request,
         ),
     ):
         yield fake_device

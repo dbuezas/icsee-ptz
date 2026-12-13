@@ -15,7 +15,7 @@ from .const import CONF_CHANNEL_COUNT, DOMAIN
 from .coordinator import ICSeeConfigEntry
 from .device import CannotConnect, CommandFailed
 from .entity import ICSeeConfigEntity, ICSeeConfigEntityDescription, config_entities
-from .wifi_repeater import KEY_PASS, KEY_SSID, WifiRepeaterEntity
+from .addon import KEY_PASS, KEY_SSID, WIFI_REPEATER, AddonEntity
 
 PASSWORD_MASK = "********"  # 8 characters: a valid value for the length check
 
@@ -52,7 +52,7 @@ async def async_setup_entry(
     entities: list[TextEntity] = config_entities(
         coordinator, (VIDEO_NAME,), VideoNameText
     )
-    if repeater := entry.runtime_data.wifi_repeater:
+    if repeater := entry.runtime_data.addons.get(WIFI_REPEATER):
         entities += [WifiRepeaterNameText(repeater), WifiRepeaterPasswordText(repeater)]
     async_add_entities(entities)
 
@@ -102,7 +102,7 @@ class VideoNameText(ICSeeConfigEntity, TextEntity):
             ) from err
 
 
-class WifiRepeaterText(WifiRepeaterEntity, TextEntity):
+class WifiRepeaterText(AddonEntity, TextEntity):
     """One key of the Wi-Fi repeater add-on config."""
 
     _attr_entity_category = EntityCategory.CONFIG

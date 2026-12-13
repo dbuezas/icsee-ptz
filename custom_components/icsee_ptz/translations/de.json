@@ -401,6 +401,9 @@
       },
       "wifi_repeater": {
         "name": "WLAN-Repeater"
+      },
+      "lights_only_when_watched": {
+        "name": "Licht nur beim Zuschauen"
       }
     },
     "select": {

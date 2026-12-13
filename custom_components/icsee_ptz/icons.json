@@ -171,6 +171,9 @@
       },
       "wifi_repeater": {
         "default": "mdi:wifi-plus"
+      },
+      "lights_only_when_watched": {
+        "default": "mdi:lightbulb-auto-outline"
       }
     },
     "select": {

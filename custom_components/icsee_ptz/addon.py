@@ -1,10 +1,10 @@
-"""The Wi-Fi repeater add-on, set over the add-on web app's HTTP API.
+"""Firmware add-ons with settings, set over the add-on web app's HTTP API.
 
-GET /addon/wifi-repeater answers its config file (key=value lines); PUT with
+GET /addon/NAME answers the add-on's config file (key=value lines); PUT with
 some key=value lines sets those keys and answers the whole new file. Both log in
 with HTTP Basic "admin:<sofia hash of the camera password>", so only an entry
 that logs in as admin uses it. The web app serves it on port 80 (the firmware's
-default; a camera built with another WEBAPP_PORT gets no repeater entities).
+default; a camera built with another WEBAPP_PORT gets no add-on entities).
 """
 
 from __future__ import annotations
@@ -32,10 +32,13 @@ from .const import DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 HTTP_PORT = 80
-PATH = "/addon/wifi-repeater"
 POLL_INTERVAL = timedelta(seconds=60)
 PROBE_AGAIN = 300  # s, when the web app did not answer at setup
 TIMEOUT = aiohttp.ClientTimeout(total=5)
+
+WIFI_REPEATER = "wifi-repeater"
+LIGHTS_ONLY_WHEN_WATCHED = "lights-only-when-watched"
+ADDONS = (WIFI_REPEATER, LIGHTS_ONLY_WHEN_WATCHED)
 
 KEY_ENABLED = "enabled"
 KEY_SSID = "ssid"
@@ -61,22 +64,25 @@ def format_conf(changes: dict[str, str]) -> str:
 
 
 def is_enabled(conf: dict[str, str]) -> bool:
-    """As repeaterd reads it: on unless "enabled" is exactly 0 (missing means on)."""
+    """As the add-ons read it: on unless "enabled" is exactly 0 (missing means on)."""
     return conf.get(KEY_ENABLED, "1") != "0"
 
 
-class WifiRepeaterCoordinator(DataUpdateCoordinator[dict[str, str]]):
-    """Polls the repeater config of one camera."""
+class AddonCoordinator(DataUpdateCoordinator[dict[str, str]]):
+    """Polls the config of one add-on of one camera."""
 
-    def __init__(self, hass: HomeAssistant, entry, host: str, password: str) -> None:
+    def __init__(
+        self, hass: HomeAssistant, entry, host: str, password: str, addon: str
+    ) -> None:
         super().__init__(
             hass,
             _LOGGER,
             config_entry=entry,
-            name=f"{DOMAIN} {entry.title} Wi-Fi repeater",
+            name=f"{DOMAIN} {entry.title} {addon}",
             update_interval=POLL_INTERVAL,
         )
-        self._url = f"http://{host}:{HTTP_PORT}{PATH}"
+        self.addon = addon
+        self._url = f"http://{host}:{HTTP_PORT}/addon/{addon}"
         hashed = DVRIPCam.sofia_hash(None, password)
         self._auth = aiohttp.BasicAuth("admin", hashed)
 
@@ -102,7 +108,7 @@ class WifiRepeaterCoordinator(DataUpdateCoordinator[dict[str, str]]):
         try:
             status, text = await self._request("GET")
         except (aiohttp.ClientError, TimeoutError, OSError) as err:
-            _LOGGER.debug("%s: Wi-Fi repeater add-on unknown: %s", self.name, err)
+            _LOGGER.debug("%s: add-on unknown: %s", self.name, err)
             return None
         if status >= 500:
             return None
@@ -167,23 +173,24 @@ class WifiRepeaterCoordinator(DataUpdateCoordinator[dict[str, str]]):
                 translation_domain=DOMAIN,
                 translation_key="command_failed",
                 translation_placeholders={
-                    "config": "wifi-repeater",
+                    "config": self.addon,
                     "ret": str(status),
                 },
             )
         self.async_set_updated_data(parse_conf(text))
 
 
-class WifiRepeaterEntity(CoordinatorEntity[WifiRepeaterCoordinator]):
-    """An entity of the repeater add-on, on the camera's device."""
+class AddonEntity(CoordinatorEntity[AddonCoordinator]):
+    """An entity of an add-on (one key of its config), on the camera's device."""
 
     _attr_has_entity_name = True
     key: str
 
-    def __init__(self, coordinator: WifiRepeaterCoordinator) -> None:
+    def __init__(self, coordinator: AddonCoordinator) -> None:
         super().__init__(coordinator)
         serial = coordinator.config_entry.data[CONF_UNIQUE_ID]
-        self._attr_unique_id = f"{serial}_wifi_repeater_{self.key}"
+        slug = coordinator.addon.replace("-", "_")
+        self._attr_unique_id = f"{serial}_{slug}_{self.key}"
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, serial)})
 
     @property

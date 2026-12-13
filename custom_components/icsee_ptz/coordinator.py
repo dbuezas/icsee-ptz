@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import functools
 import logging
 from typing import Any
@@ -23,7 +23,7 @@ from .device import (
     ConfigNotSupported,
     ICSeeDevice,
 )
-from .wifi_repeater import WifiRepeaterCoordinator
+from .addon import AddonCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -124,8 +124,8 @@ class ICSeeData:
 
     device: ICSeeDevice
     coordinator: ICSeeCoordinator
-    # None if the camera has no Wi-Fi repeater add-on
-    wifi_repeater: WifiRepeaterCoordinator | None = None
+    # the add-ons with settings that the camera has, by name
+    addons: dict[str, AddonCoordinator] = field(default_factory=dict)
 
 
 class ICSeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):

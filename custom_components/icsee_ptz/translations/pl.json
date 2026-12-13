@@ -406,6 +406,9 @@
       },
       "wifi_repeater": {
         "name": "Wzmacniacz Wi-Fi"
+      },
+      "lights_only_when_watched": {
+        "name": "Światło tylko podczas oglądania"
       }
     },
     "select": {

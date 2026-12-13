@@ -16,7 +16,7 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .coordinator import ICSeeConfigEntry
 from .entity import ICSeeConfigEntity, ICSeeConfigEntityDescription, config_entities
-from .wifi_repeater import KEY_ENABLED, WifiRepeaterEntity, is_enabled
+from .addon import KEY_ENABLED, AddonCoordinator, AddonEntity, is_enabled
 
 PARALLEL_UPDATES = 1
 
@@ -425,8 +425,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data.coordinator
     entities = config_entities(coordinator, SWITCHES, ICSeeSwitch)
     entities += config_entities(coordinator, (DST,), DaylightSavingSwitch)
-    if repeater := entry.runtime_data.wifi_repeater:
-        entities.append(WifiRepeaterSwitch(repeater))
+    entities += [AddonSwitch(a) for a in entry.runtime_data.addons.values()]
     async_add_entities(entities)
 
 
@@ -521,12 +520,15 @@ class DaylightSavingSwitch(ICSeeSwitch):
         )
 
 
-class WifiRepeaterSwitch(WifiRepeaterEntity, SwitchEntity):
-    """The Wi-Fi repeater add-on on / off."""
+class AddonSwitch(AddonEntity, SwitchEntity):
+    """An add-on on / off (its "enabled" key)."""
 
     key = KEY_ENABLED
-    _attr_translation_key = "wifi_repeater"
     _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: AddonCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_translation_key = coordinator.addon.replace("-", "_")
 
     @property
     def is_on(self) -> bool | None:

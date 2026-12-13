@@ -171,35 +171,49 @@ function Device() {
         <Button class="d" onClick={reboot}>Reboot</Button>
       </div>
       {/* the server takes only admin's login: another user's hash would count as a failed admin login in Sofia */}
-      <Show when={auth()?.u == "admin"}><Repeater /></Show>
+      <Show when={auth()?.u == "admin"}><Repeater /><LightsOnlyWhenWatched /><LightPins /></Show>
       <Backup />
     </>
   );
 }
 
-// The wifi-repeater add-on's config file (key=value lines), through wsdvrip's /addon/ HTTP API on the page's own host.
-// Shown only if the firmware has the add-on (GET answers 200). The file on the camera is the truth: every reply
-// replaces `conf`, and the switch is put back to it after each save. The add-on applies changes within 5 s.
-function Repeater() {
+// An add-on's config file (key=value lines), through wsdvrip's /addon/NAME HTTP API on the page's own host.
+// Its section is shown only if the firmware has the add-on (GET answers 200). The file on the camera is the truth:
+// every reply replaces `conf`, and a switch is put back to it after each save.
+function addonConf(name: string) {
   const [conf, setConf] = createSignal<Record<string, string> | null>(null);
-  const [ssid, setSsid] = createSignal(""), [pass, setPass] = createSignal("");
   const [busy, setBusy] = createSignal(false), [msg, setMsg] = createSignal({ t: "", bad: false });
   const req = async (body?: string): Promise<Record<string, string>> => {
     // admin with the password hash the page keeps after login (the only login the server takes)
-    const r = await fetch(wsUrl().replace(/^ws/, "http") + "addon/wifi-repeater", { method: body ? "PUT" : "GET", body,
+    const r = await fetch(wsUrl().replace(/^ws/, "http") + "addon/" + name, { method: body ? "PUT" : "GET", body,
       headers: { Authorization: "Basic " + btoa("admin:" + (auth()?.h ?? "")) } });
     if (!r.ok) throw new Error(r.status == 401 ? "Refused: needs the admin login" : `Failed (HTTP ${r.status})`);
     const c = Object.fromEntries((await r.text()).split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
     setConf(c);
     return c;
   };
-  void req().then((c) => { setSsid(c.ssid ?? ""); setPass(c.pass ?? ""); }, () => {});
+  const loaded = req();
+  loaded.catch(() => {});
   const on = () => conf()?.enabled != "0"; // a missing key means on
   const put = async (body: string) => {
     setBusy(true);
     try { await req(body); setMsg({ t: "Saved", bad: false }); } catch (x) { setMsg({ t: x instanceof Error ? x.message : String(x), bad: true }); }
     setBusy(false);
   };
+  const onSwitch = () => (
+    <Row label="On">
+      <input type="checkbox" checked={on()} disabled={busy()}
+        onChange={(e) => { const el = e.currentTarget; void put("enabled=" + (el.checked ? 1 : 0)).then(() => (el.checked = on())); }} />
+    </Row>
+  );
+  return { conf, loaded, busy, msg, setMsg, put, onSwitch, reload: req };
+}
+
+// The wifi-repeater add-on. It applies changes within 5 s.
+function Repeater() {
+  const { conf, loaded, busy, msg, setMsg, put, onSwitch } = addonConf("wifi-repeater");
+  const [ssid, setSsid] = createSignal(""), [pass, setPass] = createSignal("");
+  void loaded.then((c) => { setSsid(c.ssid ?? ""); setPass(c.pass ?? ""); }, () => {});
   const save = () => {
     const s = ssid(), p = pass(), bytes = (x: string) => new TextEncoder().encode(x).length; // hostapd counts bytes
     const e = /[\r\n]/.test(s + p) ? "No line breaks" : !s || bytes(s) > 32 ? "Network name: 1 to 32 bytes"
@@ -209,14 +223,57 @@ function Repeater() {
   return (
     <Show when={conf()}>
       <h3>Wi-Fi repeater</h3>
-      <Row label="On">
-        <input type="checkbox" checked={on()} disabled={busy()}
-          onChange={(e) => { const el = e.currentTarget; void put("enabled=" + (el.checked ? 1 : 0)).then(() => (el.checked = on())); }} />
-      </Row>
+      {onSwitch()}
       <Row label="Network name"><input maxLength={32} value={ssid()} onInput={(e) => setSsid(e.currentTarget.value)} autocomplete="off" /></Row>
       <Row label="Password"><Pw value={pass()} onInput={setPass} autocomplete="new-password" /></Row>
       <div class="row"><button disabled={busy()} onClick={save}>Save</button><span class={msg().bad ? "err" : "dim"}>{msg().t}</span></div>
       <p class="dim">Devices on this network are on your home network too. The camera applies changes within 5 s.</p>
+    </Show>
+  );
+}
+
+// The lights-only-when-watched add-on: its on/off switch.
+function LightsOnlyWhenWatched() {
+  const { conf, msg, onSwitch } = addonConf("lights-only-when-watched");
+  return (
+    <Show when={conf()}>
+      <h3>Lights only when watched</h3>
+      {onSwitch()}
+      <Show when={msg().bad}><p class="err">{msg().t}</p></Show>
+      <p class="dim">At night, the infrared and white lights stay off while no one watches the video and nothing is
+        recorded to the SD card. They come on as soon as someone starts watching.</p>
+    </Show>
+  );
+}
+
+// The light pins panel (lights-only-when-watched add-on): sets the light pins by hand. lightsd runs the command
+// within 0.1 s and writes the pins' state back, so the panel reads the file again shortly after.
+function LightPins() {
+  const { conf, busy, msg, put, reload } = addonConf("light-pins");
+  const send = async (cmd: string) => {
+    await put(`cmd=${cmd}\n`);
+    await new Promise((r) => setTimeout(r, cmd.startsWith("cut") ? 600 : 300));
+    await reload().catch(() => {});
+  };
+  const b = (label: string, cmd: string) => <button disabled={busy()} onClick={() => void send(cmd)}>{label}</button>;
+  const state = (s?: string) => <span class="dim">{s == "held" ? "off (no one watching)" : s}</span>;
+  return (
+    <Show when={conf()?.ir_pin || conf()?.white_pin || conf()?.cut_pins}>
+      <h3>Light pins</h3>
+      <Show when={conf()?.ir_pin}>
+        <Row label={`Infrared LEDs (GPIO ${conf()?.ir_pin})`}><span>{b("On", "ir_on")} {b("Off", "ir_off")} {state(conf()?.ir)}</span></Row>
+      </Show>
+      <Show when={conf()?.white_pin}>
+        <Row label={`White LED (GPIO ${conf()?.white_pin})`}><span>{b("On", "white_on")} {b("Off", "white_off")} {state(conf()?.white)}</span></Row>
+      </Show>
+      <Show when={conf()?.cut_pins}>
+        <Row label={`IR-cut filter (GPIO ${conf()?.cut_pins})`}><span>{b("Night (out)", "cut_night")} {b("Day (in)", "cut_day")} {state(conf()?.cut)}</span></Row>
+      </Show>
+      <div class="row"><button disabled={busy()} onClick={() => void reload().catch(() => {})}>Refresh</button>
+        <Show when={msg().bad}><span class="err">{msg().t}</span></Show></div>
+      <p class="dim">Sets the lights by hand, whatever the day/night mode. The camera changes them again at its next
+        day/night switch or mode change. While no one watches, lights-only-when-watched keeps the infrared and white
+        lights off.</p>
     </Show>
   );
 }

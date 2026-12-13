@@ -401,6 +401,9 @@
       },
       "wifi_repeater": {
         "name": "Repetidor Wi-Fi"
+      },
+      "lights_only_when_watched": {
+        "name": "Luces solo cuando alguien mira"
       }
     },
     "select": {
