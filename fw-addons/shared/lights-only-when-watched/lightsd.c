@@ -97,7 +97,7 @@ static struct conf read_conf(const char *path)
 	for (char *l = buf; l && *l; l = strchr(l, '\n'), l = l ? l + 1 : l) {
 		if (!strncmp(l, "enabled=", 8))
 			c.enabled = l[8] != '0';
-		else if (!strncmp(l, "idle_s=", 7))
+		else if (!strncmp(l, "idle_s=", 7) && l[7] >= '0' && l[7] <= '9') /* empty: the default */
 			c.idle_s = atoi(l + 7);
 		else if (!strncmp(l, "pins=", 5)) {
 			int n = strcspn(l + 5, "\r\n");

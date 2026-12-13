@@ -174,7 +174,8 @@ cc -O2 -o wsdvrip wsdvrip.c        # for the Mac (forwards to the Mac's own 127.
 ### Add-on settings API
 
 - `GET /addon/NAME` returns an add-on's config file; `PUT /addon/NAME` with `key=value` lines sets those keys, keeps
-  the others, and returns the whole new file.
+  the others, and returns the whole new file. An empty value (`key=`) means the add-on's default, so a client can
+  reset a key without deleting its line.
 - Both need HTTP Basic `admin:<Sofia hash of the admin password>`. `wsdvrip` checks it with a real login to the
   camera's own DVRIP server, so only the admin login works (another user's hash would count as a failed admin login).
 - Only add-ons that install `/usr/share/addon-conf/NAME` (it holds the file's path) are reachable. See the top of

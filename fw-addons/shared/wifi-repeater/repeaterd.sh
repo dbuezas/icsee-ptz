@@ -42,6 +42,7 @@ read_conf() {
   [ -f "$CONF" ] || return
   while IFS= read -r line || [ -n "$line" ]; do  # by hand: IFS='=' would drop a trailing '=' of the value
     k=${line%%=*} v=${line#*=}
+    [ -n "$v" ] || continue  # an empty value means the default
     case "$k" in
       enabled) ENABLED=$v ;; ssid) SSID=$v ;; pass) PASS=$v ;; guard_kb) GUARD_KB=$v ;;
       max_clients) MAXSTA=$v ;; dhcp_server) DHCP=$v ;;

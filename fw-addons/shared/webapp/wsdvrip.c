@@ -8,7 +8,7 @@
  *   wsdvrip [port [page.htm]]        default port 80
  *
  * Add-on settings: GET /addon/NAME returns an add-on's config file (key=value lines); PUT /addon/NAME with
- * key=value lines sets those keys and keeps the others. Only add-ons that install /usr/share/addon-conf/NAME (its
+ * key=value lines sets those keys and keeps the others; an empty value means the add-on's default. Only add-ons that install /usr/share/addon-conf/NAME (its
  * content: the config file's path) can be reached. Both need "Authorization: Basic base64(admin:HASH)", HASH being
  * the Sofia hash of the admin password (what the page keeps after login): wsdvrip checks it with a real DVRIP login
  * to the local Sofia. The web app and the Home Assistant integration use this; the add-on itself just rereads its

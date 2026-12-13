@@ -4,7 +4,7 @@ import { Button, toast, type Json } from "./ui";
 import type { Dvrip } from "./dvrip";
 import { errorText } from "./dvrip";
 import { isObj, obj, str, type JsonObj } from "./json";
-import { addonReq, AddonError, BACKUP_ADDONS, confText } from "./addon";
+import { addonReq, AddonError, BACKUP_ADDONS, confText, restoreConf, sameConf, type AddonConf } from "./addon";
 
 // Export / import of the whole configuration with the plain DVRIP config commands (not the binary ConfigExport),
 // so a file works across XM/Sofia cameras. getconfig of a group ("Camera") returns all its sections at once; the
@@ -39,9 +39,14 @@ async function readAddons(): Promise<{ addons: JsonObj; refused: boolean }> {
 }
 
 const ADDON = /^addon:/;
+const asConf = (v: Json | undefined): AddonConf => Object.fromEntries(Object.entries(obj(v ?? null)).map(([k, x]) => [k, str(x)]));
+// an add-on section is the same when its keys are, an empty value counting as a missing key (addon.ts)
+const sameSection = (name: string, a: Json | undefined, b: Json | undefined): boolean =>
+  ADDON.test(name) ? sameConf(asConf(a), asConf(b)) : same(a, b);
 const writeSection = async (c: Dvrip, name: string, val: Json): Promise<string> => {
   if (!ADDON.test(name)) return c.set(name, val).then((x) => (obj(x).Ret == 603 ? "applied, needs a reboot" : "applied"));
-  await addonReq(name.replace(ADDON, ""), confText(Object.fromEntries(Object.entries(obj(val)).map(([k, v]) => [k, str(v)]))));
+  const n = name.replace(ADDON, "");
+  await addonReq(n, confText(restoreConf(await addonReq(n), asConf(val))));
   return "applied";
 };
 
@@ -80,7 +85,7 @@ export default function Backup() {
     const meta = { model: str(obj(file).model) };
     const now = { ...(await readAll(needCam())), ...(await readAddons()).addons };
     const rows = Object.entries(sections).filter(([n]) => !STATUS.test(n))
-      .map(([name, val]) => ({ name, val, missing: !(name in now), diff: !same(val, now[name]) }));
+      .map(([name, val]) => ({ name, val, missing: !(name in now), diff: !sameSection(name, val, now[name]) }));
     setImp({ meta, rows, pick: {}, done: {} });
   };
   // a section is chosen by the user's click, else by default: it differs, exists here and is not risky
