@@ -316,7 +316,8 @@ function LocalOnly() {
       {onSwitch()}
       <Show when={msg().bad}><p class="err">{msg().t}</p></Show>
       <p class="dim">Cuts the camera off from the internet: no cloud, no P2P, no internet time. Everything on your
-        network keeps working, the Wi-Fi repeater too. A factory reset turns it off.</p>
+        network keeps working, the Wi-Fi repeater too. Connections already open stay open until the next reboot. A
+        factory reset turns it off.</p>
     </Show>
   );
 }

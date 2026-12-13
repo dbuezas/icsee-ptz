@@ -17,8 +17,9 @@ TELNET_PASS=... ../../build.sh FIRMWARE telnet webapp local-only
 The build also needs the soft-float ARM compiler (see [DEVELOPMENT.md](../../DEVELOPMENT.md#toolchain)).
 
 With the [`webapp`](../webapp/README.md) add-on, the web page's settings and the Home Assistant integration show a
-*Local-only mode* switch. Or write `/mnt/mtd/Config/local-only.conf` over telnet: `enabled=1` is on, `enabled=0`
-off. A change applies to the next connection, with no restart.
+*Local-only mode* switch. Or write `/mnt/mtd/Config/local-only.conf` over telnet: `enabled=0` is off, anything
+else is on (the same rule the web app and Home Assistant use). A change applies to the next connection, with no
+restart.
 
 A **factory reset turns it off**: the reset empties `/mnt/mtd/Config`, and the camera is stock again. Turn the
 switch on again to go back.
@@ -30,6 +31,8 @@ switch on again to go back.
 - **DNS questions still leave the camera.** The C library looks names up on its own, so the camera still asks your
   DNS server for its cloud names. No connection follows: the camera gets the address and cannot use it.
 - **Connections that were open before the switch** stay open until they close. A reboot closes them all.
+- **Check that it is active:** over telnet, `grep -c localonly /proc/$(pidof Sofia)/maps` (G4-WR: `pidof App`)
+  answers 1 or more. If the library is not loaded, the switch still shows on but nothing is blocked.
 - **It stops what the camera starts, not what comes in.** To keep the camera unreachable from the internet,
   do not forward router ports to it.
 

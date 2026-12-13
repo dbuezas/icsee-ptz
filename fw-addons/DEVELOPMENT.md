@@ -366,15 +366,18 @@ inside the camera's own programs instead: a preload library.
 - `install.sh` adds one line to the boot script, before the main program starts. On the XM530 cameras it is
   `export LD_PRELOAD=/usr/lib/localonly.so`. The G4-WR's loader was built without the `LD_PRELOAD` variable and
   reads only `/etc/ld.so.preload`, on the read-only root, so the line copies `/etc` to `/var/etc` (RAM), adds that
-  file and bind-mounts the copy over `/etc`. Nothing ever wrote to `/etc` there, and its links into `/mnt/mtd` stay
-  links. Either way the main program (Sofia, App) and every dynamic program started after it load
+  file and bind-mounts the copy over `/etc`, once (guarded). Nothing ever wrote to `/etc` there, and its links into
+  `/mnt/mtd` stay links. Either way the main program (Sofia, App) and every dynamic program started after it load
   [`localonly.c`](shared/local-only/localonly.c) first, so its `connect()`, `sendto()` and `sendmsg()` replace the
   C library's. All the cameras' programs are dynamic, against uClibc 0.9.33.
 - Each call to an address outside the local network (list in `localonly.c`) reads
-  `/mnt/mtd/Config/local-only.conf`; with `enabled=1` it fails with `ENETUNREACH`. Local calls never read the file.
-  The file is the only state: no daemon, no cache, so a change applies to the next call.
-- The same boot line writes `enabled=0` when the file is missing (first boot, after a factory reset), because the
-  web app and Home Assistant read a missing `enabled` as on. The library reads a missing file as off.
+  `/mnt/mtd/Config/local-only.conf` and fails with `ENETUNREACH` while the switch is on. Local calls never read the
+  file. The file is the only state: no daemon, no cache, so a change applies to the next call.
+- The library reads the file with the web app's and Home Assistant's rule: the last `enabled=` line wins, on unless
+  it is `0`; no line, an empty or a missing file mean on. The boot line writes `enabled=0` when the file is missing
+  (first boot, after a factory reset), so the switch starts off.
+- IPv6: the XM530 and G4-WR kernels have none. The library still treats the camera's own global prefixes
+  (`/proc/net/if_inet6`) as local, so it stays right on a kernel that has IPv6.
 - A factory reset empties `/mnt/mtd/Config` (Sofia's reset paths delete everything in it, files and folders), so
   the switch goes off.
 - The library uses no C library: it calls the kernel directly (`svc 0`) and takes `errno` from the camera's
@@ -385,9 +388,10 @@ Not covered: the C library's resolver calls the kernel without going through `se
 out (to the DNS servers in `/etc/resolv.conf`); static programs (only my own add-ons, which talk to the local
 network only); connections opened before the switch.
 
-Test it without flashing: copy a build made with `-DCONF='"/var/lo-test.conf"'` to `/var`, then
-`LD_PRELOAD=/var/lotest.so ping -c1 1.1.1.1` with `enabled=1` in that file answers `Network is unreachable` at
-once, and a ping to the router still works.
+Test it without flashing: copy a build made with `-DCONF='"/var/lo-test.conf"'` to `/var/lotest.so`, write
+`enabled=1` to that file, then `LD_PRELOAD=/var/lotest.so ping -c1 1.1.1.1` answers `Network is unreachable` at
+once, and a ping to the router still works. On the G4-WR, whose loader ignores `LD_PRELOAD`, bind-mount a copy of
+`/etc` with an `ld.so.preload` naming the test build instead, and unmount it afterwards.
 
 ## light-pins
 

@@ -15,11 +15,12 @@ CONF=/mnt/mtd/Config/local-only.conf
 mkdir -p "$TREE/share/addon-conf"; echo $CONF > "$TREE/share/addon-conf/local-only"
 # Every program started from here on loads the library. XM530: the LD_PRELOAD variable. G4-WR: its loader ignores
 # that variable and reads only /etc/ld.so.preload, and /etc is read-only, so a copy of /etc in RAM with that file
-# goes over it (nothing ever wrote to /etc; its links into /mnt/mtd stay links).
-# The file starts as "enabled=0": the web app and Home Assistant read a missing "enabled" as on, the library reads a
-# missing file as off.
+# goes over it (nothing ever wrote to /etc; its links into /mnt/mtd stay links). The guard keeps a second run of the
+# boot script from copying the copy.
+# The file starts as "enabled=0", so a new camera (or one after a factory reset) starts with the switch off; the
+# library, the web app and Home Assistant all read a missing file as on.
 INIT="[ -e $CONF ] || echo enabled=0 > $CONF"
 case "$CHIP" in
   xm530) boot_line "$INIT; export LD_PRELOAD=/usr/lib/localonly.so" ;;
-  goke)  boot_line "$INIT; cp -a /etc /var/etc && echo /usr/lib/localonly.so > /var/etc/ld.so.preload && mount -o bind /var/etc /etc" ;;
+  goke)  boot_line "$INIT; [ -e /etc/ld.so.preload ] || { cp -a /etc /var/etc && echo /usr/lib/localonly.so > /var/etc/ld.so.preload && mount -o bind /var/etc /etc; }" ;;
 esac
