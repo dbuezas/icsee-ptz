@@ -17,7 +17,7 @@
 # It forks little: `wifictl stations` every 5 s, `ifconfig` and `wifictl freq` (or `iw`) every 30 s, and `route` or
 # a daemon only on a change. On the X2C-WR, with about 1 MB free, a monitor that forked every 2 s crashed the camera.
 # The firmware has no wc, tail, cmp, head or tr, so files are parsed with shell built-ins.
-CONF=${REPEATER_CONF:-/mnt/mtd/repeater.conf}
+CONF=${REPEATER_CONF:-/mnt/mtd/Config/repeater.conf}
 BIN=${REPEATER_BIN:-/usr/bin}   # mdnsrelay, dhcpfwd, wifictl; both overridable, to test from RAM before flashing
 AP=${REPEATER_AP:-p2p0}         # the radio's spare interface (the CareCam's is wlan1)
 RUN=/var/run/repeater

@@ -55,7 +55,7 @@ The XM530 add-ons stay in `xm530/` until they are tested on the Goke; then they 
 - `sofia.h`: the Sofia password hash (`sofia_hash`), the stored hash of an account (`sofia_account_hash`, from
   `/mnt/mtd/Config/Account1`), the logins the add-ons try (`sofia_logins`, best first: the one that last worked, kept
   in `/var/sofia_ok_login`; the add-ons account; admin with the stored hash; admin with the add-ons password), and the
-  add-on passwords (`/mnt/mtd/NAME` wins over `/usr/NAME`). Needs `-lm`. `$ACCT_FILE` replaces the account file (tests).
+  add-on passwords (`/mnt/mtd/Config/NAME` wins over `/usr/NAME`). Needs `-lm`. `$ACCT_FILE` replaces the account file (tests).
 - `dvrip.h`: a small DVRIP client: `dvrip_open` (connect and log in with `sofia_logins`), `dvrip_send`, `dvrip_recv`,
   `dvrip_call` (send and wait for the reply, skipping other messages such as alarms), `dvrip_ret`, `dvrip_close`.
   `%S` in `dvrip_fmt` becomes the session id. Same protocol as `custom_components/icsee_ptz/asyncio_dvrip.py`.

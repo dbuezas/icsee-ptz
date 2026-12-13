@@ -69,6 +69,10 @@ for a in "$@"; do
   echo "== add-on: $a"
   (cd "$(addon_dir "$a")" && . ./install.sh)
 done
+# The add-ons' own settings and passwords live in /mnt/mtd/Config, which a factory reset empties, so a reset camera
+# keeps none of them (a Wi-Fi password, an MQTT login). Files from before that are moved in at boot; this line runs
+# first (boot_line puts each line at the top).
+boot_line 'for f in repeater.conf mqtt.conf telnet.pass addons.pass; do [ -e /mnt/mtd/$f ] && { [ -e /mnt/mtd/Config/$f ] && rm -f /mnt/mtd/$f || mv /mnt/mtd/$f /mnt/mtd/Config/$f; }; done'
 # Optional password for the rtsp and onvif add-ons (see their READMEs); without it they are open.
 if [ -n "${ADDONS_PASS:-}" ]; then
   printf '%s\n' "$ADDONS_PASS" > "$TREE/addons.pass"; chmod 600 "$TREE/addons.pass"

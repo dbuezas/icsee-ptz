@@ -15,15 +15,15 @@ For the X2C-WR, the R80X30-PQ and the G4-WR. It also runs on my CareCam
 The easy way: with the [`webapp`](../webapp/README.md) add-on, the web page's Device tab and the Home Assistant
 integration both show a *Wi-Fi repeater* switch, a network name and a password (admin login only).
 
-Or by hand: write `/mnt/mtd/repeater.conf` on the camera (over telnet). `/mnt/mtd` keeps it across reboots and
-reflashes:
+Or by hand: write `/mnt/mtd/Config/repeater.conf` on the camera (over telnet). It stays across reboots and
+reflashes; a factory reset deletes it, so a reset camera keeps neither the network's name nor its password:
 
 ```sh
-cat > /mnt/mtd/repeater.conf <<'EOF'
+cat > /mnt/mtd/Config/repeater.conf <<'EOF'
 ssid=Camera-Wi-Fi
 pass=a-long-password
 EOF
-chmod 600 /mnt/mtd/repeater.conf
+chmod 600 /mnt/mtd/Config/repeater.conf
 ```
 
 - `ssid`, `pass` (WPA2, at least 8 characters): the new network. Without them the add-on does nothing.

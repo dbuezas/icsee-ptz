@@ -108,3 +108,11 @@ password is changed.
 - Without the account, the add-ons log in as admin, which works only while the admin password was never changed.
 
 How it works: [DEVELOPMENT.md](DEVELOPMENT.md#the-add-ons-camera-account).
+
+## Factory reset
+
+A factory reset empties `/mnt/mtd/Config`, and the add-ons keep their settings and passwords there, so a reset
+camera can be given away: it keeps no Wi-Fi repeater name or password, no MQTT login, no telnet or RTSP/ONVIF
+password set by hand. The add-ons stay installed and start as on a fresh flash, except that lights-only-when-watched
+and local-only start off. The passwords built into the image (`TELNET_PASS`, `ADDONS_PASS`) stay: flash a stock
+firmware to remove them too.

@@ -1,6 +1,6 @@
 // eventd: passes the camera's motion and person alarms on, the moment Sofia raises them.
 //
-//   - to MQTT (if /mnt/mtd/mqtt.conf exists), with Home Assistant discovery: the camera shows up by itself as a device
+//   - to MQTT (if /mnt/mtd/Config/mqtt.conf exists), with Home Assistant discovery: the camera shows up by itself as a device
 //     with a Person and a Motion sensor and a "Last person" picture. Nothing to install in Home Assistant but MQTT.
 //   - to the ONVIF add-on (if it runs): it creates and deletes the files that onvif_notify_server watches, so an NVR
 //     gets ONVIF motion and person events.
@@ -13,7 +13,7 @@
 // compares with what each output shows now, and changes only what differs. Every event, (re)connection and tick just
 // calls reconcile().
 //
-// /mnt/mtd/mqtt.conf, one key=value per line:
+// /mnt/mtd/Config/mqtt.conf, one key=value per line:
 //   host=192.168.1.10      broker (IP or DNS name; .local mDNS names do not resolve here)
 //   port=1883              optional
 //   user=... pass=...      optional
@@ -29,7 +29,7 @@
 #include "mqtt.h"
 
 #define HOLD 10000  // ms an alarm stays on after its last event
-#define CONF "/mnt/mtd/mqtt.conf"
+#define CONF "/mnt/mtd/Config/mqtt.conf"
 #ifndef ONVIF_DIR  // -D for tests
 #define ONVIF_DIR "/tmp/onvif_notify_server"
 #endif
