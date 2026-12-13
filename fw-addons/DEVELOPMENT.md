@@ -363,10 +363,13 @@ The cameras have no netfilter (no `iptables`, no firewall in the kernel) and no 
 would also cut the [wifi-repeater](#wifi-repeater)'s clients, whose traffic the camera routes. So the add-on works
 inside the camera's own programs instead: a preload library.
 
-- `install.sh` adds one line to the boot script, before the main program starts:
-  `export LD_PRELOAD=/usr/lib/localonly.so`. The main program (Sofia, App) and every dynamic program started after
-  it load [`localonly.c`](shared/local-only/localonly.c) first, so its `connect()`, `sendto()` and `sendmsg()`
-  replace the C library's. All the cameras' programs are dynamic, against uClibc 0.9.33.
+- `install.sh` adds one line to the boot script, before the main program starts. On the XM530 cameras it is
+  `export LD_PRELOAD=/usr/lib/localonly.so`. The G4-WR's loader was built without the `LD_PRELOAD` variable and
+  reads only `/etc/ld.so.preload`, on the read-only root, so the line copies `/etc` to `/var/etc` (RAM), adds that
+  file and bind-mounts the copy over `/etc`. Nothing ever wrote to `/etc` there, and its links into `/mnt/mtd` stay
+  links. Either way the main program (Sofia, App) and every dynamic program started after it load
+  [`localonly.c`](shared/local-only/localonly.c) first, so its `connect()`, `sendto()` and `sendmsg()` replace the
+  C library's. All the cameras' programs are dynamic, against uClibc 0.9.33.
 - Each call to an address outside the local network (list in `localonly.c`) reads
   `/mnt/mtd/Config/local-only.conf`; with `enabled=1` it fails with `ENETUNREACH`. Local calls never read the file.
   The file is the only state: no daemon, no cache, so a change applies to the next call.

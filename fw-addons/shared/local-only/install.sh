@@ -1,4 +1,4 @@
-# local-only add-on: sourced by ../../build.sh (cwd = this folder; TREE, WORK, boot_line are set).
+# local-only add-on: sourced by ../../build.sh (cwd = this folder; CHIP, TREE, WORK, boot_line are set).
 # A switch that cuts the camera's own programs off from the internet; the local network keeps working (README.md).
 # localonly.c needs no C library. It is built with the soft-float ARM compiler (DEVELOPMENT.md, Toolchain), not
 # the musl one: the cameras' programs use the soft-float ABI, and the loader wants the same ELF flags.
@@ -13,6 +13,13 @@ mkdir -p "$TREE/lib"; cp "$WORK/localonly.so" "$TREE/lib/localonly.so"; chmod 75
 CONF=/mnt/mtd/Config/local-only.conf
 # the web app and Home Assistant read and change it through the webapp add-on's wsdvrip: GET/PUT /addon/local-only
 mkdir -p "$TREE/share/addon-conf"; echo $CONF > "$TREE/share/addon-conf/local-only"
-# Every program the boot script starts from here on loads the library. The file starts as "enabled=0": the web
-# app and Home Assistant read a missing "enabled" as on, the library reads a missing file as off.
-boot_line "[ -e $CONF ] || echo enabled=0 > $CONF; export LD_PRELOAD=/usr/lib/localonly.so"
+# Every program started from here on loads the library. XM530: the LD_PRELOAD variable. G4-WR: its loader ignores
+# that variable and reads only /etc/ld.so.preload, and /etc is read-only, so a copy of /etc in RAM with that file
+# goes over it (nothing ever wrote to /etc; its links into /mnt/mtd stay links).
+# The file starts as "enabled=0": the web app and Home Assistant read a missing "enabled" as on, the library reads a
+# missing file as off.
+INIT="[ -e $CONF ] || echo enabled=0 > $CONF"
+case "$CHIP" in
+  xm530) boot_line "$INIT; export LD_PRELOAD=/usr/lib/localonly.so" ;;
+  goke)  boot_line "$INIT; cp -a /etc /var/etc && echo /usr/lib/localonly.so > /var/etc/ld.so.preload && mount -o bind /var/etc /etc" ;;
+esac

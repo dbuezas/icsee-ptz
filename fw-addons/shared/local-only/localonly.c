@@ -1,8 +1,8 @@
 /* local-only add-on: a preload library that stops the camera's own programs from reaching the internet.
  *
- * The boot script exports LD_PRELOAD=/usr/lib/localonly.so before it starts the camera's main program (Sofia on
- * the XM530 cameras, App on the G4-WR), so it and every dynamic program it starts use these connect(), sendto()
- * and sendmsg() instead of the C library's. While the config file holds the line "enabled=1", a call to an
+ * The boot script makes the loader preload /usr/lib/localonly.so before it starts the camera's main program (Sofia
+ * on the XM530 cameras, App on the G4-WR; install.sh), so it and every dynamic program it starts use these
+ * connect(), sendto() and sendmsg() instead of the C library's. While the config file holds the line "enabled=1", a call to an
  * address outside the local network fails with ENETUNREACH ("network unreachable"); everything else goes to the
  * kernel unchanged. The file is read only when a program asks for an internet address, so a switch applies to
  * the next connection, with no restart. A missing file means off.
