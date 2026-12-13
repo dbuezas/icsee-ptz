@@ -152,6 +152,41 @@ function Video() {
   );
 }
 
+// fVideo.Volume / InVolume hold a left and a right level per channel; the page shows one level and sets both
+const level = (bb: (...p: (string | number)[]) => Binding, ...at: (string | number)[]): Binding => {
+  const l = bb(...at, 0, "LeftVolume"), rgt = bb(...at, 0, "RightVolume");
+  return [l[0], (v, delay) => { l[1](v, delay); rgt[1](v, delay); }, l[2]];
+};
+const numFlag = (b: Binding): Binding => [() => num(b[0]()) != 0, (v, delay) => b[1](v ? 1 : 0, delay), b[2]]; // 0 / 1 <-> false / true
+
+// Speaker and microphone levels, as in the HA integration (number.py speaker_volume, microphone_volume: InVolume, or
+// VolumeIn where the camera has no InVolume), and the voice prompts (switch.py voice_prompts).
+function Audio() {
+  const mic = async (): Promise<Json> => {
+    const c = needCam();
+    for (const name of ["fVideo.InVolume", "fVideo.VolumeIn"]) {
+      const v = await c.get(name).catch((): Json => null);
+      if (Array.isArray(v) && isObj(v[0])) return { name, v }; // a name the camera lacks answers [null] (as HA reads it)
+    }
+    throw new Error("This camera has no microphone level");
+  };
+  return (
+    <>
+      <Editor id="fVideo.Volume" load={() => needCam().get("fVideo.Volume")} save={(d) => needCam().set("fVideo.Volume", d).then(ret)}>
+        {(_, b) => <Num label="Speaker volume" range min={0} max={100} b={level(b)} />}
+      </Editor>
+      <Editor id="microphone" load={mic} save={(d) => needCam().set(str(get(d, "name")), get(d, "v") ?? null).then(ret)}>
+        {(_, b) => <Num label="Microphone volume" range min={1} max={100} b={level(b, "v")} />}
+      </Editor>
+      <Editor id="FbExtraStateCtrl" load={() => needCam().get("FbExtraStateCtrl")} save={(d) => needCam().set("FbExtraStateCtrl", d).then(ret)}>
+        {(_, b) => <Check label="Voice prompts" b={numFlag(b("PlayVoiceTip"))} />}
+      </Editor>
+      <p class="dim">The microphone volume is the level of the sound in the video. To hear it here, turn on Audio for the
+        stream in the Video tab and press the speaker button under the picture.</p>
+    </>
+  );
+}
+
 function Overlay() {
   const load = async (): Promise<Json> => {
     const c = needCam();
@@ -183,6 +218,14 @@ const two = (n: number): string => String(n).padStart(2, "0");
 // "0x00096842": Sofia's total run time in minutes, summed over all boots (not the time since the last boot)
 const runTime = (h: Json | undefined): string => { const m = hx(h); return `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h`; };
 
+// what a port is believed to be, on these cameras (stock firmware and the add-ons)
+const PORTS: Record<string, string> = {
+  "tcp 23": "telnet", "tcp 80": "this web page", "tcp 81": "the camera's own web server", "tcp 554": "RTSP video",
+  "tcp 8080": "ONVIF", "tcp 8899": "ONVIF", "tcp 34567": "DVRIP: the apps and Home Assistant", "udp 3702": "ONVIF discovery",
+  "udp 5004": "RTSP video over UDP", "udp 5005": "RTSP video over UDP", "udp 34569": "the apps' camera search",
+  "udp 34568": "DVRIP over UDP", "tcp 23000": "the XM cloud agent's control",
+};
+
 function Device() {
   // network: the WiFi config, its live status, and the wired config (eth0 is often unused)
   type Net = { wired: JsonObj; wifi: JsonObj | null; link: JsonObj | null };
@@ -196,6 +239,10 @@ function Device() {
       .then(([wired, wifi, link]) => setNet({ wired: obj(wired), wifi: isObj(wifi) ? wifi : null, link: isObj(link) ? link : null }));
     c.call(MSG.timeQuery, "OPTimeQuery").then((t) => setTime(str(t))).catch(() => {});
   };
+  // every port open to the network, as the camera's kernel lists them (wsdvrip GET /ports: "tcp 554 rtspd" lines)
+  const [ports, setPorts0] = createSignal<string[]>(cached<string[]>("ports") ?? []);
+  const setPorts = (l: string[]) => setPorts0(remember("ports", l));
+  fetch(wsUrl().replace(/^ws/, "http") + "ports").then((r) => (r.ok ? r.text() : "")).then((t) => setPorts(t.split("\n").filter(Boolean)), () => {});
   refresh();
   const i = (): JsonObj => device()?.info ?? {};
   const addr = (n: JsonObj): string => (n.HostIP ? `${ip(n.HostIP)} / ${ip(n.Submask)}, gateway ${ip(n.GateWay)}` : "");
@@ -210,7 +257,8 @@ function Device() {
     if (onWifi && wifi) r.push(["WiFi", str(wifi.SSID) + (link && link.SignalLevel != null ? ` (signal ${str(link.SignalLevel)} %)` : "")],
       ["WiFi IP", addr(wifi)], ["WiFi MAC", str(link?.WlanMac)]);
     if (onWired) r.push(["Wired IP", addr(wired)], ["Wired MAC", str(wired.MAC)]);
-    if (wired.TCPPort) r.push(["Ports", `HTTP ${str(wired.HttpPort)}, DVRIP ${str(wired.TCPPort)}`]);
+    // the ports the camera's config names, only if the bridge cannot list the open ones (an older firmware)
+    if (wired.TCPPort && !ports().length) r.push(["Ports", `HTTP ${str(wired.HttpPort)}, DVRIP ${str(wired.TCPPort)}`]);
     return r;
   };
   const setClock = async () => {
@@ -227,6 +275,15 @@ function Device() {
   return (
     <>
       <table><tbody><For each={rows()}>{(r) => <tr><td>{r[0]}</td><td>{r[1]}</td></tr>}</For></tbody></table>
+      <Show when={ports().length}>
+        <h3>Open ports</h3>
+        <table><tbody><For each={ports()}>{(l) => {
+          const [proto, port, prog] = l.split(" "), guess = PORTS[`${proto} ${port}`];
+          return <tr><td>{port}/{proto}</td><td>{prog == "?" ? "unknown program" : prog}{guess ? ` (${guess})` : ""}</td></tr>;
+        }}</For></tbody></table>
+        <p class="dim">Every port open to the network, as the camera itself lists them, with the program that opened it.
+          In brackets, what the port is believed to be.</p>
+      </Show>
       <div class="btns">
         <Button class="g" onClick={setClock}>Set time from this computer</Button>
         <Button class="d" onClick={reboot}>Reboot</Button>
@@ -350,7 +407,7 @@ function LightPins() {
   );
 }
 
-const TABS: Record<string, () => JSX.Element> = { Image, Video, Overlay, PTZ: PtzOptions, Device };
+const TABS: Record<string, () => JSX.Element> = { Image, Video, Audio, Overlay, PTZ: PtzOptions, Device };
 
 // The settings panel (a side panel on wide screens, a bottom sheet on phones); only its pane scrolls.
 // A tab is built only while there is a connection (its parts call needCam).
