@@ -218,12 +218,20 @@ const two = (n: number): string => String(n).padStart(2, "0");
 // "0x00096842": Sofia's total run time in minutes, summed over all boots (not the time since the last boot)
 const runTime = (h: Json | undefined): string => { const m = hx(h); return `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h`; };
 
-// what a port is believed to be, on these cameras (stock firmware and the add-ons)
+// what a port is for (by port number), on these cameras (stock firmware and the add-ons)
 const PORTS: Record<string, string> = {
   "tcp 23": "telnet", "tcp 80": "this web page", "tcp 81": "the camera's own web server", "tcp 554": "RTSP video",
   "tcp 8080": "ONVIF", "tcp 8899": "ONVIF", "tcp 34567": "DVRIP: the apps and Home Assistant", "udp 3702": "ONVIF discovery",
   "udp 5004": "RTSP video over UDP", "udp 5005": "RTSP video over UDP", "udp 34569": "the apps' camera search",
-  "udp 34568": "DVRIP over UDP", "tcp 23000": "the XM cloud agent's control",
+  "udp 34568": "DVRIP over UDP", "tcp 23000": "the XM cloud agent's control", "udp 67": "DHCP for the repeater's clients",
+  "udp 5353": "mDNS (.local names)",
+};
+// which program (and so which add-on or app) opened the port, by its process name — works even for a random port
+const PROGS: Record<string, string> = {
+  wsdvrip: "this web app", telnetd: "telnet add-on", rtspd: "rtsp add-on", onvif_httpd: "onvif add-on",
+  wsd_simple_serv: "onvif add-on", dhcpfwd: "Wi-Fi repeater add-on", mdnsrelay: "Wi-Fi repeater add-on",
+  hostapd: "Wi-Fi repeater add-on", repeaterd: "Wi-Fi repeater add-on", localonlyd: "local-only add-on",
+  lightsd: "lights-only-when-watched add-on", Sofia: "the camera's own firmware", App: "the camera's own firmware",
 };
 
 function Device() {
@@ -278,11 +286,12 @@ function Device() {
       <Show when={ports().length}>
         <h3>Open ports</h3>
         <table><tbody><For each={ports()}>{(l) => {
-          const [proto, port, prog] = l.split(" "), guess = PORTS[`${proto} ${port}`];
-          return <tr><td>{port}/{proto}</td><td>{prog == "?" ? "unknown program" : prog}{guess ? ` (${guess})` : ""}</td></tr>;
+          const [proto, port, prog] = l.split(" ");
+          const note = [PROGS[prog!], PORTS[`${proto} ${port}`]].filter(Boolean).join(" — ");
+          return <tr><td>{port}/{proto}</td><td>{prog == "?" ? "unknown program" : prog}{note ? ` (${note})` : ""}</td></tr>;
         }}</For></tbody></table>
         <p class="dim">Every port open to the network, as the camera itself lists them, with the program that opened it.
-          In brackets, what the port is believed to be.</p>
+          In brackets: which add-on or app it belongs to, and what the port is for.</p>
       </Show>
       <div class="btns">
         <Button class="g" onClick={setClock}>Set time from this computer</Button>
