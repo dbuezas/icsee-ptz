@@ -189,8 +189,10 @@ cc -O2 -o wsdvrip wsdvrip.c        # for the Mac (forwards to the Mac's own 127.
 line per port (`tcp 554 rtspd`), TCP first then by port. `wsdvrip` reads the listening TCP sockets and the
 unconnected UDP ones from `/proc/net/{tcp,tcp6,udp,udp6}` (skipping loopback), finds each socket's inode among the
 `/proc/PID/fd/*` links (`socket:[INODE]`), and names it from `/proc/PID/comm` (`?` for a kernel socket with no
-process). No login: it lists only port numbers and program names, no payload. The Device tab shows it, with a guess
-of what each known port is. Unknown ports (e.g. 23000, the XM cloud agent; see `../DVRIP-MANUAL.md`) show too.
+process). No login: it lists only port numbers and program names, no payload. The Device tab shows it grouped by
+owner (`src/ports.ts`, the same file as in the CareCam page): the program name gives the add-on or app (so a random
+port of a known program still gets one), and the port number gives its use. Nothing is hidden: a port of an unknown
+program gets its own group, listed first, and a port with no known use shows "unknown use".
 
 ### Video
 

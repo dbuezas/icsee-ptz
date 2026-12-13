@@ -93,6 +93,7 @@ nav button.on{color:var(--fg);border-bottom-color:var(--acc)}
 .rng output{width:2ch;text-align:right}
 h3{margin:8px 0 0;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
 table{border-collapse:collapse}
+th.grp{text-align:left;padding:12px 0 2px;font-weight:600}
 td{padding:4px 8px 4px 0;border-bottom:1px solid var(--line);vertical-align:top;word-break:break-all}
 td:first-child{color:var(--dim);width:110px;word-break:normal}
 .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
