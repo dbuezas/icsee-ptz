@@ -14,14 +14,16 @@ TELNET_PASS=... ../../build.sh FIRMWARE telnet webapp lights-only-when-watched
 
 
 With the [`webapp`](../webapp/README.md) add-on, the web page's settings and the Home Assistant integration show a
-*Lights only when watched* switch. Or write `/mnt/mtd/lights-only-when-watched.conf` over telnet:
+*Lights only when watched* switch. Or write `/mnt/mtd/Config/lights-only-when-watched.conf` over telnet:
 
 - `enabled` (default 1): `0` turns the add-on off; the lights work as stock.
 - `idle_s` (default 3): how long the lights stay on after the last viewer leaves, so a stream that stalls for a
   moment does not turn them off.
 - `pins` (default: the board's pins, from `gpio.h`): other light pins, e.g. `pins=86`; it wins over the default.
 
-A missing file means the defaults. `lightsd` rereads the file every second. The web page and Home Assistant change it
+Flashing an image with the add-on turns it on. A factory reset turns it off (the file is in `/mnt/mtd/Config`, which
+the reset empties; at the next boot the file is written with `enabled=0`); the switch turns it back on. `lightsd`
+rereads the file every second, and an empty value or a missing file means the defaults. The web page and Home Assistant change it
 through the [`webapp`](../webapp/README.md) add-on.
 
 ## Light pins panel

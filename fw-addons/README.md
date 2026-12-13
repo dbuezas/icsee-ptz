@@ -81,7 +81,7 @@ packed with `goke/xmpack.py` ([`goke/README.md`](goke/README.md#flash-with-the-v
 | [`digital-zoom`](xm530/digital-zoom/README.md) | X2C-WR | Live digital zoom up to 1.5x, done in the chip's scaler, driven by the PTZ zoom buttons of any app. |
 | [`wifi-repeater`](shared/wifi-repeater/README.md) | all | The camera repeats its Wi-Fi as a second network, on the same LAN: clients get home addresses, `.local` names work. |
 | [`full-frame-rate`](shared/full-frame-rate/README.md) | all | 25 fps instead of about 12 on the main stream; on the G4-WR also a real 1080P main stream size. |
-| [`lights-only-when-watched`](shared/lights-only-when-watched/README.md) | X2C-WR, R80X30-PQ | At night the infrared and white lights stay off while no one watches the video and nothing is recorded to the SD card. |
+| [`lights-only-when-watched`](shared/lights-only-when-watched/README.md) | X2C-WR, R80X30-PQ | At night the infrared and white lights stay off while no one watches the video and nothing is recorded to the SD card. On when installed; a factory reset turns it off. |
 | [`local-only`](shared/local-only/README.md) | all | A switch that cuts the camera's own programs off from the internet (cloud, P2P, phone-home); everything local keeps working. Off by default; a factory reset turns it off. |
 | [`light-pins`](goke/light-pins/README.md) | G4-WR | The web app's light pins panel (the XM530 cameras get it from `lights-only-when-watched`): the IR-cut filter by hand. |
 
