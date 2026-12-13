@@ -6,7 +6,6 @@
 //
 //   sofia_hash(pw, out)               hash of a password, as Sofia wants it in a DVRIP login
 //   sofia_account_hash(user, out)     the stored hash of an account; 1 if the account exists
-//   sofia_no_password(hash)           1 if the hash is the one of the empty password
 //   sofia_logins(out)                 the DVRIP logins (user, hash) the add-ons try, best first (see below)
 //
 // Needs -lm (the MD5 constants come from sin()). The account file path can be changed with $ACCT_FILE (tests).
@@ -89,12 +88,6 @@ static SOFIA_UNUSED int sofia_account_hash(const char *user, char out[9]) {
     const char *over = getenv("ACCT_FILE");
     if (over) return sofia_account_in(over, user, out);
     return sofia_account_in("/mnt/mtd/Config/Account1", user, out) || sofia_account_in("/mnt/mtd/Config/Account2", user, out);
-}
-
-static SOFIA_UNUSED int sofia_no_password(const char *hash) {
-    char e[9];
-    sofia_hash("", e);
-    return !strcmp(hash, e);
 }
 
 // An add-on password is the first line of

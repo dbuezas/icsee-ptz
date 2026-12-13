@@ -61,7 +61,7 @@ TELNET_PASS=... ../../build.sh FIRMWARE telnet webapp      # WEBAPP_PORT=... cha
 
 `wsdvrip` starts before the camera's main program, so it takes port 80 first. Move the camera's own web server to
 port 81 once: set `HttpPort` in the `NetWork.NetCommon` config to 81 over DVRIP (any DVRIP client; in this repo:
-`set_info("NetWork.NetCommon", ...)` of `custom_components/icsee_ptz/asyncio_dvrip.py`). Nothing is lost: the stock web
+`set_config("NetWork.NetCommon", ...)` of `custom_components/icsee_ptz/asyncio_dvrip.py`). Nothing is lost: the stock web
 UI needs a plugin no browser runs. The X2C-WR has no web server of its own.
 
 On the G4-WR, the page that `../../goke/build_web.sh` puts in the web partition always sends the browser to port 80,

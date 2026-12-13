@@ -56,8 +56,6 @@ The XM530 add-ons stay in `xm530/` until they are tested on the Goke; then they 
 - `dvrip.h`: a small DVRIP client: `dvrip_open` (connect and log in with `sofia_logins`), `dvrip_send`, `dvrip_recv`,
   `dvrip_call` (send and wait for the reply, skipping other messages such as alarms), `dvrip_ret`, `dvrip_close`.
   `%S` in `dvrip_fmt` becomes the session id. Same protocol as `custom_components/icsee_ptz/asyncio_dvrip.py`.
-- `ptz.h`: PTZ over DVRIP (`OPPTZControl`, message 1400): `ptz_move`, `ptz_stop`, `ptz_preset`, `ptz_ctl` (step
-  1..8). A move starts with preset 65535; a stop is any direction with preset -1.
 
 ## The add-ons' camera account
 
