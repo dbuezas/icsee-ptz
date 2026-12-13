@@ -6,8 +6,8 @@
  * PANEL (in RAM) holds the pins' state. The web app writes one command into it through wsdvrip's /addon/light-pins
  * (cmd=cut_night, cut_day); lightpins runs it within 0.1 s and writes the state again, without the
  * command: cut_pins=56,58, cut=night|day|input|-, and sensor_pin=57, sensor=high|low. No infrared LED row: tested,
- * the G4-WR's infrared LEDs follow their own light sensor and no pin turns them off.
- * (the light sensor; high = dark, from App's code). The camera has no white LED, so no white_* lines.
+ * the G4-WR's infrared LEDs follow their own light sensor and no pin turns them off. sensor_pin is that light
+ * sensor (high = dark, from App's code). The camera has no white LED, so no white_* lines.
  * This sets the pins by hand, whatever the day/night mode: App changes them again at its next day/night switch or
  * mode change.
  *

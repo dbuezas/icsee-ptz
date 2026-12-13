@@ -241,7 +241,7 @@ function LightsOnlyWhenWatched() {
       {onSwitch()}
       <Show when={msg().bad}><p class="err">{msg().t}</p></Show>
       <p class="dim">At night, the infrared and white lights stay off while no one watches the video and nothing is
-        recorded to the SD card. They come on a few seconds after someone starts watching.</p>
+        recorded to the SD card. They come on as soon as someone starts watching.</p>
     </Show>
   );
 }
@@ -272,7 +272,8 @@ function LightPins() {
       <div class="row"><button disabled={busy()} onClick={() => void reload().catch(() => {})}>Refresh</button>
         <Show when={msg().bad}><span class="err">{msg().t}</span></Show></div>
       <p class="dim">Sets the lights by hand, whatever the day/night mode. The camera changes them again at its next
-        day/night switch or mode change. While no one watches, lights-only-when-watched keeps the infrared off.</p>
+        day/night switch or mode change. While no one watches, lights-only-when-watched keeps the infrared and white
+        lights off.</p>
     </Show>
   );
 }

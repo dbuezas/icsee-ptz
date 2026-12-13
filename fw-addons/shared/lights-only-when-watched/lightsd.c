@@ -410,7 +410,9 @@ int main(int argc, char **argv)
 			if (m)
 				busy_until = now() + c.idle_s; /* on now, not at the next tick */
 		}
-		keep = n < 17 ? n : 17; /* shorter than both messages, so none is seen twice */
+		/* a message cut by the end of this read is whole next time; one kept whole is only seen again, which
+		 * changes nothing (last_message() takes the later one, and the kept bytes are older than the new ones) */
+		keep = n < (int)sizeof FIRST - 2 ? n : (int)sizeof FIRST - 2;
 		memmove(buf, buf + n - keep, keep);
 	}
 	pins_set(""); /* gives back every pin it holds */

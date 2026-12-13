@@ -49,7 +49,7 @@ the [`wifi-repeater`](../wifi-repeater/README.md#setup) add-on.
 On a camera in the table below, the web page's *Device* tab also has a *Light pins* panel. It turns the infrared
 LEDs and the white LED on and off and moves the IR-cut filter by hand, whatever the day/night mode, and shows the
 pins' state. The camera changes them again at its next day/night switch or mode change, and while no one watches
-the add-on still keeps the infrared off.
+the add-on still keeps the infrared and white lights off.
 
 The panel talks to `lightsd` through `/var/run/light-pins` (in RAM, through `/addon/light-pins`): the page writes
 one command (`cmd=ir_on`, `ir_off`, `white_on`, `white_off`, `cut_night`, `cut_day`), `lightsd` runs it within

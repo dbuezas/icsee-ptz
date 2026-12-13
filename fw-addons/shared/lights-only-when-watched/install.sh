@@ -1,4 +1,4 @@
-# lights-only-when-watched add-on: sourced by ../../build.sh (cwd = this folder; CHIP, TREE, CC, STRIP, boot_line are set).
+# lights-only-when-watched add-on: sourced by ../../build.sh (cwd = this folder; CHIP, TREE, WORK, CC, STRIP, boot_line are set).
 # At night the infrared and white lights stay off while no one watches and nothing is recorded (README.md).
 # On the G4-WR (Goke) the infrared LEDs switch on by themselves, from their own light sensor: no software can turn
 # them off (README.md).
