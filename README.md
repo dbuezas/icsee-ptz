@@ -288,8 +288,8 @@ Entities only appear if the camera supports them.
 | Cloud status | sensor | Whether the camera is connected to the XMEye/ICSee cloud right now. |
 | Cloud push notifications | switch | Alarm messages to the phone app. |
 | Cloud push notification interval | number | The minimum time between two alarm messages to the phone app. |
-| Cloud block all servers / Cloud block P2P server / Cloud block relay server / Cloud block streaming server | switch | Cut the camera off from the Xiongmai cloud servers (all, or one kind). The apps then only work at home. |
-| Cloud access server (DAS) | switch | Another cloud connection. |
+| Cloud block all servers / Cloud block P2P server / Cloud block relay server / Cloud block streaming server | switch | Meant to cut the camera off from the Xiongmai cloud servers. **These do nothing on these cameras:** the camera stores the setting and ignores it ([why](DVRIP-MANUAL.md#2-security-review-backdoors-phone-home-and-debug-paths)). To stay off the cloud, turn **Cloud access (P2P)** and **Cloud push notifications** off (those two do work), and block the camera in your router. |
+| Cloud access server (DAS) | switch | Another cloud connection. **Also ignored on these cameras** (stored, never used); leave it off. |
 | ONVIF password required | switch | Whether NVRs and other ONVIF clients must log in with the password. May need a camera restart. |
 | UPnP port forwarding | switch | Lets the camera open ports on your router by itself. Usually best off. |
 | UPnP router ports open | binary_sensor | On if UPnP has opened ports on your router. |
