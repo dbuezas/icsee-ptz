@@ -47,7 +47,7 @@ device's *Visit* link opens the camera's web app (the [`webapp`](../../shared/we
 cd .. && TELNET_PASS=... ./build.sh <official_all.bin> telnet mqtt-onvif-events onvif
 ```
 
-`install.sh` builds `eventd.c` and starts it from `app.sh`, before Sofia (it retries until Sofia answers).
+It logs in to the camera with the [add-ons' own camera account](../../README.md#the-add-ons-own-camera-account).
 
 ## Limits
 
@@ -55,16 +55,4 @@ cd .. && TELNET_PASS=... ./build.sh <official_all.bin> telnet mqtt-onvif-events 
 - On the X2C-WR, Sofia sends only person alarms (no `VideoMotion`) while human detection is on, so *Motion* stays off
   there.
 
-## Internals
-
-- `eventd` subscribes to the local Sofia's alarms over DVRIP (message 1500; events arrive as 1504 `AlarmInfo`), with
-  the add-ons' own camera account ([`../../README.md`](../../README.md#the-add-ons-own-camera-account)).
-- The X2C-WR reports a person as a pulse: `appEventHumanDetectAlarm` Start and Stop in the same second. So an alarm
-  stays on until 10 s after its last event. An event with a Start and no Stop yet stays on.
-- One timestamp per alarm kind is the only state. `reconcile()` derives from it what MQTT and the ONVIF files must
-  show, and changes only what differs. Every event, reconnection and one-second tick just calls it.
-- ONVIF: while an alarm is on, the file `/tmp/onvif_notify_server/human_detection` (or `motion_alarm`) exists. The
-  onvif add-on's `onvif_notify_server` watches that folder and sends the events. Without the onvif add-on the folder
-  does not exist and `eventd` writes nothing there.
-- On the first moment of each person alarm, `eventd` takes one snapshot (its own short DVRIP session) and publishes
-  it as the *Last person* picture.
+How it works: [DEVELOPMENT.md](../../DEVELOPMENT.md#mqtt-onvif-events).

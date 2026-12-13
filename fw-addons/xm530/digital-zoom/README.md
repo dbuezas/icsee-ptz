@@ -20,18 +20,17 @@ digital-zoom 1.3             # zoom 1.3, same center as before
 digital-zoom 1.5 0.2 0.5     # zoom 1.5, center at 20 % from the left, halfway down (0..1)
 ```
 
-**The zoom buttons of every app work:** the daemon watches the DVRIP requests that reach Sofia (port 34567, a
-read-only packet socket with a kernel filter, so other traffic never wakes it). PTZ `ZoomTile` zooms in and `ZoomWide`
-zooms out, until the next PTZ command (the stop): from 1 to 1.5 in 2 s at speed 5 of 8. That covers the iCSee app,
-the icsee-ptz integration, ONVIF (the [`onvif`](../onvif/README.md) add-on sends DVRIP to Sofia) and the
-[`webapp`](../../shared/webapp/README.md) page's zoom buttons. Sofia itself ignores them, as it has no zoom lens. A move that never
-gets its stop ends by itself after 20 s. `ZOOM_DEBUG=1 digital-zoom -d` prints every PTZ command it sees.
+**The zoom buttons of every app work:** PTZ zoom in zooms in and zoom out zooms out, until the next PTZ command (the
+stop): from 1 to 1.5 in 2 s at speed 5 of 8. That covers the iCSee app, the icsee-ptz integration, ONVIF (the
+[`onvif`](../onvif/README.md) add-on) and the [`webapp`](../../shared/webapp/README.md) page's zoom buttons. Sofia
+itself ignores them, as it has no zoom lens.
 
-- **One truth:** `/var/digital-zoom` (RAM) holds the wanted zoom. `digital-zoom -d` (started at boot) puts the chip back to it every
-  0.5 s, so if Sofia ever rewrites the scaler, the zoom comes back. After a reboot the zoom is 1 again.
-- **Hands off elsewhere:** before every write it checks that the chip gets the whole sensor (1920x1088) and crops
-  1280x720 for the main stream. In any other full-sensor-view mode, or on another camera, it writes nothing
-  (`/var/digital-zoom.log` says so).
 - Only the main stream zooms. The sub stream and snapshots keep the whole picture.
-- It writes the VI registers through `/dev/mem`: chn 0 scaler at `0x34080004` (per axis: size-1 out and in, ratio,
-  remainder, reciprocal and a flag, as `vi.ko`'s `vi_set_chn_attr` computes them) and crop at `0x34081000`.
+- After a reboot the zoom is 1 again.
+- In any other `full-sensor-view` mode, or on another camera, it does nothing (`/var/digital-zoom.log` says so).
+
+```sh
+TELNET_PASS=... ../build.sh OFFICIAL_all.bin telnet full-sensor-view digital-zoom
+```
+
+How it works: [DEVELOPMENT.md](../../DEVELOPMENT.md#digital-zoom).

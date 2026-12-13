@@ -32,7 +32,7 @@ cameras. With these three add-ons it fits, with some room left.
 
 The web app takes port 80; move `App`'s own web server to port 81 once ([`../shared/webapp/README.md`](../shared/webapp/README.md#install)).
 Optionally, the web partition can lose the old plugin UI, with a small page instead that sends the browser to the
-web app on port 80 (`App`'s web server sends only about 16 KB of a file, too little for the web app page):
+web app on port 80:
 
 ```sh
 ./build_web.sh STOCK_WEB_DIR web.sqfs     # STOCK_WEB_DIR = unsquashfs of the stock web partition (mtd3)
@@ -43,26 +43,13 @@ web app on port 80 (`App`'s web server sends only about 16 KB of a file, too lit
 It keeps `hostapd` (`/usr/bin/hostapd` links to `/mnt/web/hostapd`), `Fonts/` and `xm_version/`, and drops the old
 plugin UI (about 1 MB of pictures and scripts).
 
-## What is different on this camera
+## Safety
 
-- **The flash is locked.** The kernel lets anything write only the `mtd` (config) partition. Erasing `/usr` from a
-  root shell fails with `XmSpiNor_verifyAndUnlock: <Invalid Password> <nor erase>`. The vendor upgrader
-  `/bin/upgrader` (in romfs) unlocks it by itself; the DVRIP upgrade uses it too.
-- **The image format** is the XM all.bin: a zip with `InstallDesc` and one image per partition, each a 64-byte uImage
-  header (load = flash start, entry = flash end) plus data. The upgrader refuses an `InstallDesc` without
-  `SupportFlashType` holding this flash ID (`0x00204017`) and reboots without writing.
-- **The stock SD upgrade does not work**: `XmServices_Mgr` copies `/usr/bin/upgrader`, which does not exist here
-  (it is `/bin/upgrader`).
-- **The watchdog** (HiSilicon WDT at 0x12030000, about 60 s, it resets on the second timeout) is fed by `App`. If `App`
-  does not run, the camera resets after about 2 minutes. `devmem` can feed it: unlock `0x12030C00 = 0x1ACCE551`,
-  reload `0x1203000C = 1`, lock `0x12030C00 = 0`.
-- WiFi (`XmWlanDaemon`) and all kernel modules, the watchdog driver too, are in `/usr`. A broken `/usr` means no
-  network, so a way back must work with no network: that is `guard.sh` on the SD card.
 - **An SD card must keep `xm_autorun.sh`** while it stays in the camera: without the hook, `App` formats the card to
   its own `WFS` format.
-
-Partitions (`mtdparts=sfc:`): boot 0x0-0x40000, romfs -0x320000, usr -0x740000, web -0x780000, custom -0x7b0000,
-mtd -0x800000.
+- The stock SD-card upgrade does not work on this camera. Use the DVRIP upgrade (`flash_ota.py`), or the fallback
+  below.
+- WiFi and all kernel modules are in `/usr`: a broken `/usr` means no network. The fallback below works without one.
 
 ## Flash with the vendor upgrader from the SD card (fallback)
 
@@ -81,5 +68,4 @@ For a camera whose DVRIP upgrade does not work, or a `/usr` that may not boot. N
    `guard.sh` burns the original back with the upgrader (no network needed), and the camera reboots stock. Check
    (CRC of `/dev/mtd2` with `xfer sum`, `App` running, fps in `/proc/umap/vi`, RTSP, telnet), then `rm pending`.
 
-In `file` mode the upgrader needs nothing from `/usr` (only romfs libraries, no video memory), and it burns only the
-listed partitions.
+How it works: [DEVELOPMENT.md](../DEVELOPMENT.md#goke).

@@ -35,15 +35,7 @@ telnet off (no login accepted, and it does not start after a reboot): the only w
 
 It is independent of the iCSee password and of the RTSP/ONVIF password (`addons.pass`).
 
-## How it works
-
-`telnetd.c` is a small static server, started at boot before the camera's main program (XM530: from `app.sh`;
-Goke: from `AppRun.sh`). It does **not** call `/bin/login`, because the camera's own one rejects the correct root
-password (its `crypt()` does not reproduce the stored hash). With no password set it does not start. A wrong password
-costs 2 seconds, three of them close the connection.
-
-The camera's own telnet switch (DVRIP `OPTelnetControl`) does nothing: the stock firmware has no `telnetd` and no
-telnet applet in busybox, and the R80X30-PQ answers `Ret 607` to a `get` of it. So this server is always on.
+The camera's own telnet switch (DVRIP `OPTelnetControl`) does nothing; this server is always on.
 
 ## Security notes
 
@@ -65,4 +57,5 @@ xfer sum /var/tmp/f.bin                        crc32 f.bin
 
 Each waits up to 60 s for ONE connection, then prints the size and CRC32 (the same as the Mac's `crc32`). `recv`
 writes `FILE.part` and renames it at the end. The port is open only while it waits: start it, then connect at once.
-About 4 KB more binary (1.4 KB compressed).
+
+How it works: [DEVELOPMENT.md](../../DEVELOPMENT.md#telnet).

@@ -23,37 +23,15 @@ rm /mnt/mtd/full-sensor-view.mode; reboot            # back to mode 720 (the def
 
 In the modes with a 720P main stream, choose 720P over DVRIP too, then reboot: a saved 1080P gives a broken stream.
 
+A mode change costs one extra reboot (the camera sets its memory split first). The add-on changes nothing on another
+camera, or if the camera's video config is not exactly the stock one; what it did is in `/var/full-sensor-view.log`.
+
+```sh
+TELNET_PASS=... ../build.sh OFFICIAL_all.bin telnet full-sensor-view full-frame-rate
+```
+
 Mode `720` is the default because it looks best overall: the whole view, and in the dark almost as clean as the
 crops. Without noise reduction the dark picture is two to three times grainier. In the dark, from cleanest to
 grainiest: `crop720`, `crop720up1080`, `720`, `1080` at 720P, `1080` at 1080P.
 
-## Internals
-
-- **The isp:** in mode `1080`, a copy patched in RAM is mounted over `/usr/bin/isp` at boot
-  (`isp_nr_off`, from `isp_nr_off.c`). 9 instructions force the isp's own "memory saver" path, so it does not
-  reserve its four `isp_nr_*` buffers (3.6 MB of MMZ) and keeps the noise reduction off. The tool checks every
-  original instruction first; `build.sh` runs it on the image's isp too and stops on any difference.
-- **The config**, at each boot (`full-sensor-view.sh`, before Sofia starts): copies `Encode.json` and `Isp.json` from the
-  read-only custom partition to `/var/full-sensor-view/`, edits them, and mounts the copies over the originals (RAM only):
-
-  | Setting | `crop720up1080` (stock) | `1080` | `720` | `crop720` |
-  |---|---|---|---|---|
-  | `Isp.json` `ResolutionSns` (sensor mode) | `"1M"` | `"2M"` | `"2M"` | `"1M"` |
-  | `Encode.json` `Vi.CapWHXY` (capture) | `[1280, 720, 0, 0]` | `[1920, 1080, 0, 0]` | `[1920, 1080, 0, 0]` | `[1280, 720, 0, 0]` |
-  | `Encode.json` main `CapSize`, `MaxSize` | `"1080P"` | `"1080P"` | `"720P"` | `"720P"` |
-  | `Encode.json` main `CapSizeSrc` | `["1080P"]` | `["1080P", "720P"]` | `["720P"]` | `["720P"]` |
-  | `Encode.json` `Mem` | `"1080P": [-1, 22]` | `"1080P": [-1, 21]` | `"720P": [-1, 21]` | `"720P": [-1, 21]` |
-  | `Encode.json` `Vi.ViX` `VbBlk`, main and sub (set by `full-frame-rate`) | `1` | `1` | `2` | `2` |
-
-  Mode `crop720up1080` mounts nothing; it only sets `mem=22M` back.
-
-  It changes nothing unless the camera is an X2C-WR and every original line is exactly the stock one. What it did is
-  in `/var/full-sensor-view.log`.
-- **The memory split** (`mem=`) is a kernel boot argument. Sofia sets it from `Mem` and reboots, but its own reboot
-  can hang the camera, so `full-sensor-view.sh` writes it first (`armbenv`) and reboots before Sofia starts. One try
-  per value (`/mnt/mtd/full-sensor-view.memtry`): if it does not take, it goes on and leaves it to Sofia. A mode change
-  costs one extra reboot. `mem=18M` is too small: Linux runs out of memory and kills Sofia as soon as a client
-  connects.
-- **No live noise reduction switch:** the memory split is fixed when the kernel boots, the isp reserves the noise
-  reduction buffers when it starts, and restarting the isp alone hangs the video. So the noise reduction changes only
-  with the mode, at a reboot.
+How it works: [DEVELOPMENT.md](../../DEVELOPMENT.md#full-sensor-view).

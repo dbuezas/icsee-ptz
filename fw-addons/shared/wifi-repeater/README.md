@@ -34,7 +34,7 @@ chmod 600 /mnt/mtd/repeater.conf
 
 The file is the single source of truth: `repeaterd` rereads it every 5 s and turns the access point on or off to
 match. No restart. The log is `/var/run/repeater/log` (RAM). The web page and Home Assistant change the file through
-the web app's add-on settings API ([`wsdvrip`](../webapp/README.md#wsdvrip)).
+the [`webapp`](../webapp/README.md) add-on.
 
 Repeaters can be chained: a repeater can be the client of another one.
 
@@ -63,39 +63,6 @@ The radio is the limit: it sends each packet twice on one channel (in, then out)
 ./build.sh FIRMWARE.bin telnet wifi-repeater [other add-ons]
 ```
 
-`install.sh` stops if the firmware has no `hostapd`, builds `mdnsrelay`, `dhcpfwd` and `wifictl`, installs
-`repeaterd` and adds `/usr/bin/repeaterd &` to the boot script.
+The build stops if the firmware has no `hostapd`.
 
-## Internals ("route" mode)
-
-- `hostapd` (part of the stock firmware) runs the access point on `p2p0`, the radio's spare interface, on the
-  channel of the camera's own link (`eth2` or `eth3`, the interface of the default route). If the router changes
-  channel, the access point follows.
-- Clients send DHCP to `dhcpfwd`, which passes it to the router, so they get normal home addresses.
-- `p2p0` has the camera's own address as a /32. With forwarding and proxy ARP on both sides, the camera answers
-  ARP for its clients on the home side and for the home network on the client side, and routes between them.
-  Each client gets a /32 route while it is associated (hostapd's client list + the ARP table); a client that
-  leaves loses it at once, so it works again when it joins the home Wi-Fi directly.
-- When a client joins, gratuitous ARPs tell the home network that its address is here now, and tell the client
-  that the home hosts are behind the camera. Without them, devices keep sending to the old MACs for a minute or more.
-- In a chain, the gratuitous ARPs reach the upstream repeater, which takes them in (`arp_accept` on its access point
-  side) and routes those clients too.
-- `mdnsrelay` repeats mDNS between both sides:
-  - Toward the clients it sends a unicast copy to each one, never multicast: multicast to a sleeping phone hangs
-    the X2C-WR's Wi-Fi driver (atbm), and with it the whole camera.
-  - Android looks up `homeassistant.local` with a plain DNS query from a random port, which takes only a unicast
-    answer to that port. The relay asks the home side from its own port, and sends the answer back to the client.
-- One `reconcile()` every 5 s compares what is wanted (config, link, memory) with what runs and changes only what
-  differs. It forks almost nothing: on the X2C-WR a shell monitor running `ps`, `awk` and `iw` every 2 s crashes
-  the camera within minutes.
-- No NAT (the kernel has no netfilter). A true bridge would need the router to accept "4-address" frames from a
-  client, which home routers allow only for their own repeaters; routing with proxy ARP gives the same result.
-
-Three small C helpers make one code path for every camera:
-
-| Helper | Does | Instead of |
-|---|---|---|
-| `wifictl freq` | the channel of the camera's link (wireless-extensions ioctl) | `iw` (the G4-WR has none); the R80X30-PQ's kernel has no wireless extensions, so there `repeaterd` falls back to its `iw` |
-| `wifictl stations` | the associated clients (hostapd's control socket) | `iw` |
-| `wifictl garp` | the gratuitous ARPs | busybox `arping`, which refuses addresses the camera does not own |
-| `dhcpfwd` | the DHCP relay | busybox `dhcprelay` (the G4-WR has none) |
+How it works: [DEVELOPMENT.md](../../DEVELOPMENT.md#wifi-repeater).

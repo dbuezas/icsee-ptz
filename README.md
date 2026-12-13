@@ -308,12 +308,9 @@ answer at setup, the integration asks again every 5 minutes and adds the entitie
 
 ## Newer firmware (encrypted DVRIP)
 
-Some recent firmware versions only answer to the "encrypted" transport that the
-official apps use (older clients log in but get empty replies). This integration
-detects that during login and switches to it automatically, so those cameras work
-too. Cameras that use the plain protocol are unaffected. This uses a fixed key
-shipped in the apps for interoperability; it does not change or bypass your camera
-password.
+Some recent firmware only answers the "encrypted" transport that the official apps use. The integration detects it
+at login and switches to it by itself; cameras with the plain protocol are unaffected. It does not change or bypass
+your camera password.
 
 ## Upgrading from 4.x
 
@@ -322,3 +319,5 @@ password.
 - The options of the day/night and white light selects changed names (e.g. `KeepOpen` -> `keep_open`).
   Update automations that use `select.select_option` with the old names.
 - The `move`, `synchronize_clock` and `force_frame` actions still target the motion alarm entity.
+
+How it works: [DEVELOPMENT.md](DEVELOPMENT.md).

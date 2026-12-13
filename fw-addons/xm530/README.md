@@ -39,10 +39,6 @@ says where the X2C-WR one comes from.
 - The bare `/usr` image (`../out/*.user`, padded to the partition size for cramfs) can also be written over serial
   from u-boot with [`../../recovery-u-boot/flash_user.py`](../../recovery-u-boot/README.md).
 
-`pack_ota.py` (called by `build.sh`) swaps only `user-x.cramfs.img` in the official `all.bin`, recomputes the XM
-`InstallDesc` CRC, and keeps every other member. With `--user-only` (the default of `build.sh`) the image's upgrade
-command burns only `user`.
-
 ## Making room
 
 The stock `/usr` nearly fills its partition, so every add-on needs room made first. `make_room.sh` (run by `build.sh`
@@ -68,3 +64,5 @@ digital-zoom, webapp and full-frame-rate), the X2C-WR image fits, with some room
 
 The R80X30-PQ offers VGA (640x480) for its sub stream, but its video input driver refuses it (`VI: too large size` in
 `dmesg`): Sofia dies and the camera reboots with the old size. The stock firmware does it too. Use CIF or D1.
+
+How it works: [DEVELOPMENT.md](../DEVELOPMENT.md#xm530).

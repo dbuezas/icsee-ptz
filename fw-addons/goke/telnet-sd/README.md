@@ -21,7 +21,7 @@ The log is `sdtelnet.log` on the SD itself, so a boot that fails can be read aft
 To undo: pull the card and reboot.
 
 **Keep `xm_autorun.sh` on a card that stays in the camera**: without it, `App` formats the card to its own format
-([`../README.md`](../README.md#what-is-different-on-this-camera)).
+([`../README.md`](../README.md#safety)).
 
 Build `telnetd`:
 
@@ -29,16 +29,8 @@ Build `telnetd`:
 arm-unknown-linux-musleabihf-gcc -static -Os -Wall -I../../shared/common -o telnetd ../../shared/telnet/telnetd.c -lm
 ```
 
-## How it works
+The card also dumps every flash partition to `dump/` on the SD, once, at its first boot (read only). With
+`usrflash/guard.sh` on the card it runs the [fallback flash](../README.md#flash-with-the-vendor-upgrader-from-the-sd-card-fallback);
+with `full-frame-rate/` it runs the [SD-card full-frame-rate](../../shared/full-frame-rate/README.md#goke-g4-wr).
 
-At boot the camera's `rcS` runs, as root, any `/var/tmp/mmcblock0/xm_autorun.sh` found on the SD. `automount.sh` runs
-`Default.sh` when the SD is hot-inserted (but only after one boot with the card in, since it gates on
-`/var/tmp/completion`, touched only then). Both copy `telnetd` into RAM (`/var`) and start it on port 23, reading its
-password from `telnet.pass` on the SD. Both also dump every flash partition to `dump/` on the SD, once (read only;
-`dump/.done` marks it done).
-
-`xm_autorun.sh` does more, because its presence makes `rcS` skip its own network start:
-
-- it starts the WiFi (`XmWlanDaemon`) the way `rcS` would;
-- before that, it runs `usrflash/guard.sh` if present (the fallback flash, [`../README.md`](../README.md#flash-with-the-vendor-upgrader-from-the-sd-card-fallback));
-- and `full-frame-rate/full-frame-rate-sd.sh` if present ([`full-frame-rate`](../../shared/full-frame-rate/README.md#goke-g4-wr)), before `App` starts.
+How it works: [DEVELOPMENT.md](../../DEVELOPMENT.md#telnet-sd).

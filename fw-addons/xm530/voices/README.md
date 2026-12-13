@@ -35,15 +35,4 @@ about 90 KB less of the compressed `/usr` than the stock ones.
 | welcome | Welcome! |
 | zhengzailianjie | Connecting. |
 
-## Making them again
-
-`make.py` does it, offline on the Mac. For each text: Kokoro speech, silence trimmed (50 ms kept), 150 Hz high-pass
-(small speaker), 8 kHz resample, light compression, peak at -1 dBFS, then A-law. Change the wording in its `TEXTS`.
-
-```sh
-python3.13 -m venv venv && venv/bin/pip install kokoro-onnx piper-tts numpy scipy soundfile audioop-lts
-# voices/: kokoro-v1.0.int8.onnx and voices-v1.0.bin from the thewh1teagle/kokoro-onnx GitHub releases
-ORIG_MUSIC=<unpacked stock /usr/share/music> venv/bin/python make.py kokoro_af_heart kokoro_am_michael
-```
-
-It writes `out/<voice>/pcm/` (copy those here), the decoded `.wav` files and a preview of all prompts.
+Making them again: [DEVELOPMENT.md](../../DEVELOPMENT.md#voices).

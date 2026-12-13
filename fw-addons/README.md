@@ -38,6 +38,12 @@ one complete flash of the matching official firmware; anything else can leave a 
 | [`goke/`](goke/README.md) | add-ons and tools for the Goke G4-WR only, and its no-flash SD card route |
 | `out/`, `work/` | build output and scratch (not in git) |
 
+## Building needs a toolchain
+
+`build.sh` needs the ARM cross compiler and squashfs tools on the Mac, and `bun` for the `webapp` add-on:
+[DEVELOPMENT.md](DEVELOPMENT.md#toolchain). Writing your own add-on:
+[DEVELOPMENT.md](DEVELOPMENT.md#writing-an-add-on).
+
 ## Build and flash
 
 ```sh
@@ -90,38 +96,13 @@ Passwords:
 ### The add-ons' own camera account
 
 The add-ons that talk to the camera's main program (`mqtt-onvif-events`, `rtsp`, `onvif`) log in to it over DVRIP as
-the user `addons`. They do not use admin: once the admin password is changed, these firmwares keep the new one
-only encrypted (`PasswordV2` in `/mnt/mtd/Config/Account1`), so the add-ons cannot read a login that works.
+the user `addons`, an account in the admin group with a random login. They cannot use admin's login once the admin
+password is changed.
 
-- The account is in the admin group, with a random login. Its login is in the account's own *Memo* field
-  (`add-ons key XXXXXXXX`), where the add-ons read it. Only root on the camera reads that file, and over DVRIP only an
-  admin sees the users.
 - It stays when the admin password changes, and when a firmware is flashed.
 - `flash_ota.py` makes it before each flash. For a camera that is already flashed: `./addons_account.py CAMERA_IP --pass ...`.
 - After a factory reset the account is gone and admin has no password. Then the add-ons log in as admin and make
   the account themselves, before anybody sets a password in the app.
 - Without the account, they still try admin (the right login while the admin password was never changed).
 
-## Writing an add-on
-
-An add-on is a folder with an `install.sh`, in `shared/` (every camera) or in a chip folder. `build.sh` sources it in
-a subshell, from that folder, with:
-
-- `CHIP`: `xm530` or `goke`
-- `TREE`: the unpacked `/usr` to change; `WORK`: a scratch folder
-- `CC`, `STRIP`: the static musl ARM toolchain; `COMMON`: `shared/common/` (DVRIP, Sofia login and PTZ helpers in C)
-- `boot_line "CMD"`: adds `CMD` to the boot script that starts the camera's main program (XM530: `/usr/bin/app.sh`,
-  before Sofia; Goke: `/usr/sbin/AppRun.sh`, before App)
-
-## Toolchain (Mac, once)
-
-```sh
-brew tap messense/macos-cross-toolchains
-brew install messense/macos-cross-toolchains/arm-unknown-linux-musleabihf
-brew install squashfs        # mksquashfs / unsquashfs
-```
-
-The binaries are built **static** against musl, so they run on the cameras' uClibc systems without extra libraries.
-For the XM530 cameras with a cramfs `/usr`, `mkcramfs` and `cramfsck` (prebuilt for macOS arm64) are in
-[`../recovery-u-boot/bin/`](../recovery-u-boot/README.md). The `webapp` add-on needs [`bun`](https://bun.sh) to build
-the page.
+How it works: [DEVELOPMENT.md](DEVELOPMENT.md#the-add-ons-camera-account).
