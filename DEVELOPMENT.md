@@ -52,6 +52,9 @@ DVRIP (port 34567) is TCP: a 20-byte header (`0xFF`, version, session id, sequen
 (`sofia_hash`: MD5, then one of 62 characters per pair of bytes, 8 in all), not the password. The camera answers `Ret` codes:
 100 OK, 603 saved but applies after a reboot (`RET_NEEDS_REBOOT`), 103 / 607 not supported, 106 / 203 wrong login.
 
+Every config option and command, what each one really does (from the firmware, not the names), and a security
+review of the cameras' phone-home and debug paths: [`DVRIP-MANUAL.md`](DVRIP-MANUAL.md).
+
 `ICSeeDevice` keeps three connections: commands (polls and writes), alarms (the camera pushes them after a subscribe),
 and PTZ (connected on first use, so a move never waits behind a poll). One login at a time: some firmware answers
 `Ret 105` to the second of two logins that arrive together.
