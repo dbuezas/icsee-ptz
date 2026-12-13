@@ -1,7 +1,7 @@
 import { createSignal, For, Show, type JSX } from "solid-js";
 import { auth, cam, device, needCam } from "./state";
 import { MSG, wsUrl } from "./dvrip";
-import { Editor, Check, Num, Pick, Row, Button, Pw, toast, type Binding, type Json } from "./ui";
+import { Editor, Check, Num, Pick, Row, Button, Pw, toast, cached, remember, type Binding, type Json } from "./ui";
 import { arr, get, hx, isObj, num, obj, str, type JsonObj } from "./json";
 import { PtzOptions } from "./Ptz";
 import Backup from "./Backup";
@@ -13,19 +13,60 @@ const slowShutter = (b: Binding): Binding => [() => hx(b[0]()) != 0, (v, delay) 
 // the save result the Editor reads: Ret 603 = saved, applies after a reboot
 const ret = (j: Json): { Ret?: number } => ({ Ret: num(obj(j).Ret) });
 
+// Acutance packs two bytes (factory 0x0F08): the low byte is the sharpness, 0..15; the high byte stays
+const sharpness = (b: Binding): Binding => [() => num(b[0]()) & 0xff, (v, delay) => b[1]((num(b[0]()) & 0xff00) | Number(v), delay), b[2]];
+
+// an ability flag in SystemFunction.OtherFunction ("0x00000000" and 0 are off)
+const can = (k: string): boolean => { const v = get(device()?.fn, "OtherFunction", k); return !!v && v !== "0x00000000" && v !== "0"; };
+const whiteLight = (): boolean => can("SupportCameraWhiteLight") || can("SupportDoubleLightBoxCamera");
+// the DayNightColor modes this camera offers, plus the current one. As in the HA integration (select.py
+// _day_night_options), except that HA also offers 3 on a camera with the Camera.SupportIntellDoubleLight ability,
+// which the page does not read (none of my cameras has it).
+const dayNightOptions = (cur: number): [number, string][] => {
+  const names: Record<number, string> = {
+    0: whiteLight() ? "Auto, starlight (no lights)" : "Auto (infrared at night)", 1: "Always color (no infrared)",
+    2: "Always black & white", 3: "Auto, two lights (white light by its mode)", 4: "Auto, full color with white light",
+    5: "Auto, infrared light", 6: "License plate" };
+  const v = [0, 1, 2];
+  if (can("SupportSoftPhotosensitive") || whiteLight()) v.push(4, 5);
+  if (whiteLight()) v.push(3);
+  if (cur in names && !v.includes(cur)) v.push(cur);
+  return v.sort().map((n) => [n, names[n] ?? String(n)]);
+};
+
+function WhiteLight() {
+  const modes: [string, string][] = [["Close", "Off"], ["KeepOpen", "Always on"], ["Auto", "Auto (at night)"], ["Timing", "Schedule"], ["Intelligent", "On motion"]];
+  return (
+    <Show when={whiteLight()}>
+      <h3>White light</h3>
+      <Editor id="Camera.WhiteLight" load={() => needCam().get("Camera.WhiteLight")} save={(d) => needCam().set("Camera.WhiteLight", d).then(ret)}>
+        {(_, b) => (
+          <>
+            <Pick label="Mode" b={b("WorkMode")} options={can("NotSupportAutoAndIntelligent") ? modes.slice(0, 2) : modes} />
+            <Num label="Brightness" range min={1} max={100} b={b("Brightness")} />
+          </>
+        )}
+      </Editor>
+    </Show>
+  );
+}
+
 function Image() {
   return (
-    <Editor load={() => needCam().get("Camera.Param")} save={(d) => needCam().set("Camera.Param", d).then(ret)}>
+    <>
+    <Editor id="Camera.Param" load={() => needCam().get("Camera.Param")} save={(d) => needCam().set("Camera.Param", d).then(ret)}>
       {(_, bb) => {
         const b = (...k: string[]) => bb(0, ...k);
         return (
           <>
             <Check label="Flip" b={hexFlag(b("PictureFlip"))} />
             <Check label="Mirror" b={hexFlag(b("PictureMirror"))} />
-            <Pick label="Day / night" num b={hexFlag(b("DayNightColor"))} options={[[0, "Auto"], [1, "Always color"], [2, "Always black & white"]]} />
+            <Pick label="Day / night" num b={hexFlag(b("DayNightColor"))} options={dayNightOptions(hx(b("DayNightColor")[0]()))} />
             <Check label="Anti-flicker" b={hexFlag(b("RejectFlicker"))} />
             <Check label="Slow shutter (halves fps in low light)" b={slowShutter(b("EsShutter"))} />
             <Check label="Backlight comp." b={hexFlag(b("BLCMode"))} />
+            <Pick label="White balance" num b={hexFlag(b("WhiteBalance"))} options={[[0, "Auto"], [1, "Indoor"], [2, "Outdoor"]]} />
+            <Num label="Target brightness" range min={0} max={100} b={b("ElecLevel")} />
             <Num label="AE sensitivity" range min={1} max={10} b={b("AeSensitivity")} />
             <Num label="Noise red. day" range min={0} max={5} b={b("Day_nfLevel")} />
             <Num label="Noise red. night" range min={0} max={5} b={b("Night_nfLevel")} />
@@ -33,6 +74,23 @@ function Image() {
         );
       }}
     </Editor>
+    <WhiteLight />
+    <h3>Color</h3>
+    <Editor id="AVEnc.VideoColor" load={() => needCam().get("AVEnc.VideoColor")} save={(d) => needCam().set("AVEnc.VideoColor", d).then(ret)}>
+      {(_, bb) => {
+        const c = (k: string) => bb(0, 0, "VideoColorParam", k); // channel 0, first time section
+        return (
+          <>
+            <Num label="Brightness" range min={0} max={100} b={c("Brightness")} />
+            <Num label="Contrast" range min={0} max={100} b={c("Contrast")} />
+            <Num label="Saturation" range min={0} max={100} b={c("Saturation")} />
+            <Num label="Hue" range min={0} max={100} b={c("Hue")} />
+            <Num label="Sharpness" range min={0} max={15} b={sharpness(c("Acutance"))} />
+          </>
+        );
+      }}
+    </Editor>
+    </>
   );
 }
 
@@ -54,7 +112,7 @@ function Video() {
     return { enc, cap, max: get(loc, "VideoFormat") == "NTSC" ? 30 : 25 };
   };
   return (
-    <Editor load={load} save={(d) => needCam().set("Simplify.Encode", get(d, "enc") ?? null).then(ret)}>
+    <Editor id="Video" load={load} save={(d) => needCam().set("Simplify.Encode", get(d, "enc") ?? null).then(ret)}>
       {(d, bb) => (
         <For each={STREAMS}>
           {([k, title, st]) => {
@@ -106,7 +164,7 @@ function Overlay() {
     if (JSON.stringify(get(d, "w")) != JSON.stringify(get(old, "w"))) return c.set("AVEnc.VideoWidget", get(d, "w") ?? null).then(ret);
   };
   return (
-    <Editor load={load} save={save}>
+    <Editor id="Overlay" load={load} save={save}>
       {(d, b) => (
         <>
           <Check label="Show time" b={b("w", 0, "TimeTitleAttribute", "EncodeBlend")} />
@@ -126,8 +184,10 @@ const runTime = (h: Json | undefined): string => { const m = hx(h); return `${Ma
 
 function Device() {
   // network: the WiFi config, its live status, and the wired config (eth0 is often unused)
-  const [net, setNet] = createSignal<{ wired: JsonObj; wifi: JsonObj | null; link: JsonObj | null }>({ wired: {}, wifi: null, link: null });
-  const [time, setTime] = createSignal("");
+  type Net = { wired: JsonObj; wifi: JsonObj | null; link: JsonObj | null };
+  const [net, setNet0] = createSignal<Net>(cached<Net>("net") ?? { wired: {}, wifi: null, link: null });
+  const [time, setTime0] = createSignal(cached<string>("time") ?? "");
+  const setNet = (n: Net) => setNet0(remember("net", n)), setTime = (t: string) => setTime0(remember("time", t));
   const refresh = () => {
     const c = needCam();
     void Promise.all([c.get("NetWork.NetCommon").catch((): Json => ({})), c.get("NetWork.Wifi").catch((): Json => null),
@@ -181,7 +241,8 @@ function Device() {
 // Its section is shown only if the firmware has the add-on (GET answers 200). The file on the camera is the truth:
 // every reply replaces `conf`, and a switch is put back to it after each save.
 function addonConf(name: string) {
-  const [conf, setConf] = createSignal<Record<string, string> | null>(null);
+  const [conf, setConf0] = createSignal<Record<string, string> | null>(cached("addon:" + name) ?? null);
+  const setConf = (c: Record<string, string>) => setConf0(remember("addon:" + name, c));
   const [busy, setBusy] = createSignal(false), [msg, setMsg] = createSignal({ t: "", bad: false });
   const req = async (body?: string): Promise<Record<string, string>> => {
     // admin with the password hash the page keeps after login (the only login the server takes)

@@ -409,6 +409,9 @@
       },
       "lights_only_when_watched": {
         "name": "Lights only when watched"
+      },
+      "backlight_compensation": {
+        "name": "Image backlight compensation"
       }
     },
     "select": {
@@ -625,6 +628,14 @@
           "cbr": "Constant (CBR)",
           "vbr": "Variable (VBR)"
         }
+      },
+      "white_balance": {
+        "name": "Image white balance",
+        "state": {
+          "auto": "Auto",
+          "indoor": "Indoor",
+          "outdoor": "Outdoor"
+        }
       }
     },
     "number": {
@@ -729,6 +740,12 @@
       },
       "wdr_level": {
         "name": "Wide dynamic range level"
+      },
+      "exposure_target": {
+        "name": "Image target brightness"
+      },
+      "image_sharpness": {
+        "name": "Image sharpness"
       }
     }
   },

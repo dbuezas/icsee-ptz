@@ -163,6 +163,15 @@ SWITCHES: tuple[ICSeeSwitchEntityDescription, ...] = (
         entity_category=EntityCategory.CONFIG,
     ),
     ICSeeSwitchEntityDescription(
+        key="backlight_compensation",
+        translation_key="backlight_compensation",
+        config="Camera.Param",
+        path=("BLCMode",),
+        on_value=HEX_ON,
+        off_value=HEX_OFF,
+        entity_category=EntityCategory.CONFIG,
+    ),
+    ICSeeSwitchEntityDescription(
         key="anti_flicker",
         translation_key="anti_flicker",
         config="Camera.Param",

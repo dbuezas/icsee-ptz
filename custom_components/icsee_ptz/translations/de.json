@@ -404,6 +404,9 @@
       },
       "lights_only_when_watched": {
         "name": "Licht nur beim Zuschauen"
+      },
+      "backlight_compensation": {
+        "name": "Bild: Gegenlichtkorrektur"
       }
     },
     "select": {
@@ -620,6 +623,14 @@
           "cbr": "Konstant (CBR)",
           "vbr": "Variabel (VBR)"
         }
+      },
+      "white_balance": {
+        "name": "Bild: Weißabgleich",
+        "state": {
+          "auto": "Automatisch",
+          "indoor": "Innen",
+          "outdoor": "Außen"
+        }
       }
     },
     "number": {
@@ -724,6 +735,12 @@
       },
       "wdr_level": {
         "name": "WDR: Stufe"
+      },
+      "exposure_target": {
+        "name": "Bild: Zielhelligkeit"
+      },
+      "image_sharpness": {
+        "name": "Bild: Schärfe"
       }
     }
   },

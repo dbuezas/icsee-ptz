@@ -1,12 +1,13 @@
 // Shared by the add-ons (rtspd, ptz_move, onvif_httpd, telnetd).
 //
-// Sofia logs a user in with an 8-letter hash of the password, not the password, and keeps the same hash for each
-// account in /mnt/mtd/Config/Account1 (Account2 is a copy). Reading it from there means the add-ons follow the
-// camera's own password: no second place to keep in sync, and nothing to type for a camera that has no password.
+// Sofia logs a user in with an 8-letter hash of the password, not the password, and keeps a hash for each account in
+// /mnt/mtd/Config/Account1 (Account2 is a copy). That hash is only right until the password is changed (see
+// sofia_logins below): the add-ons log in with their own account, "addons".
 //
 //   sofia_hash(pw, out)               hash of a password, as Sofia wants it in a DVRIP login
 //   sofia_account_hash(user, out)     the stored hash of an account; 1 if the account exists
 //   sofia_no_password(hash)           1 if the hash is the one of the empty password
+//   sofia_logins(out)                 the DVRIP logins (user, hash) the add-ons try, best first (see below)
 //
 // Needs -lm (the MD5 constants come from sin()). The account file path can be changed with $ACCT_FILE (tests).
 #ifndef SOFIA_H
@@ -125,35 +126,81 @@ static SOFIA_UNUSED int addon_pass(char *out, size_t max) {
 static SOFIA_UNUSED int telnet_pass(char *out, size_t max) {
     return pass_file("TELNET_PASS_FILE", "/mnt/mtd/telnet.pass", "/usr/telnet.pass", out, max);
 }
-// The admin password hashes to try for a DVRIP login, best first, without duplicates: the one that last worked in this
-// process, the account file's, then the add-ons password's (build.sh ADDONS_PASS). The add-ons password is needed
-// because some firmwares (XM530 X2C-WR, 2023) keep the OLD hash in "Password" after a password change over DVRIP
-// (ModifyPassword) and store the new one only encrypted, in "PasswordV2". After a login works, call
-// sofia_hash_worked(hash): it is kept in RAM (/var/sofia_ok_hash, gone at reboot), so later logins, also of other
-// processes such as ptz_move (one per PTZ command), try it first and do not pile up failed logins.
-static char sofia_ok_hash[9];
-static SOFIA_UNUSED int sofia_admin_hashes(char out[3][9]) {
-    char c[3][9] = {"", "", ""}, pw[64];
-    int n = 0;
-    if (sofia_ok_hash[0]) memcpy(c[0], sofia_ok_hash, 9);
-    else {
-        FILE *f = fopen("/var/sofia_ok_hash", "r");
-        if (f) { if (fscanf(f, "%8s", c[0]) != 1) c[0][0] = 0; fclose(f); }
+// The add-ons' own account. Once the admin password is changed, the account files no longer hold a hash that logs in:
+// these firmwares (XM530 X2C-WR 2023, R80X30-PQ 2022) keep the OLD hash in "Password" and the new one only encrypted,
+// in "PasswordV2", for every user. So fw-addons/addons_account.py makes a user "addons" (admin group) over DVRIP with
+// a random password, and writes its login hash into the user's own "Memo": "add-ons key XXXXXXXX". Only root on the
+// camera reads the account files, and over DVRIP only an admin sees the users. It does not change when the admin
+// password changes. The keys of a user object are sorted, so its "Memo" comes just before its "Name".
+#define SOFIA_ADDONS_USER "addons"
+#define SOFIA_ADDONS_MEMO "add-ons key "
+static SOFIA_UNUSED int sofia_addons_key_in(const char *path, char out[9]) {
+    static char buf[16384];
+    FILE *f = fopen(path, "r");
+    if (!f) return 0;
+    size_t n = fread(buf, 1, sizeof buf - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    for (const char *p = buf; (p = strstr(p, "\"Memo\"")); p += 6) {
+        const char *v = strchr(p + 6, ':');
+        v = v ? strchr(v, '"') : NULL;
+        const char *e = v ? strchr(v + 1, '"') : NULL;
+        const char *nm = e ? strstr(e, "\"Name\"") : NULL;
+        const char *close = e ? strchr(e, '}') : NULL;
+        if (!nm || (close && close < nm)) continue;    // that Name belongs to another object
+        nm = strchr(nm + 6, ':');
+        nm = nm ? strchr(nm, '"') : NULL;
+        const size_t ml = strlen(SOFIA_ADDONS_MEMO), ul = strlen(SOFIA_ADDONS_USER);
+        if (!nm || strncmp(nm + 1, SOFIA_ADDONS_USER "\"", ul + 1)) continue;
+        if ((size_t)(e - v - 1) != ml + 8 || strncmp(v + 1, SOFIA_ADDONS_MEMO, ml)) continue;
+        memcpy(out, v + 1 + ml, 8);
+        out[8] = 0;
+        return 1;
     }
-    sofia_account_hash("admin", c[1]);
-    if (addon_pass(pw, sizeof pw)) sofia_hash(pw, c[2]);
-    for (int i = 0; i < 3; i++) {
-        int dup = !c[i][0];
-        for (int j = 0; j < n && !dup; j++) dup = !strcmp(out[j], c[i]);
-        if (!dup) memcpy(out[n++], c[i], 9);
+    return 0;
+}
+static SOFIA_UNUSED int sofia_addons_key(char out[9]) {
+    const char *over = getenv("ACCT_FILE");
+    if (over) return sofia_addons_key_in(over, out);
+    return sofia_addons_key_in("/mnt/mtd/Config/Account1", out) || sofia_addons_key_in("/mnt/mtd/Config/Account2", out);
+}
+
+// The DVRIP logins to try, best first, without duplicates: the one that last worked, the add-ons account (above), then
+// admin with the account file's hash (right while the admin password was never changed, e.g. none) and with the
+// add-ons password's (build.sh ADDONS_PASS). After a login works, call sofia_login_worked(): it is kept in RAM
+// (/var/sofia_ok_login, gone at reboot), so later logins, also of other processes such as ptz_move (one per PTZ
+// command), try it first and do not pile up failed logins.
+typedef struct { char user[8]; char hash[9]; } sofia_login_t;
+#define SOFIA_LOGINS 4
+static sofia_login_t sofia_ok_login;
+static SOFIA_UNUSED int sofia_logins(sofia_login_t out[SOFIA_LOGINS]) {
+    sofia_login_t c[SOFIA_LOGINS];
+    char pw[64];
+    int n = 0;
+    memset(c, 0, sizeof c);
+    if (sofia_ok_login.hash[0]) c[0] = sofia_ok_login;
+    else {
+        FILE *f = fopen("/var/sofia_ok_login", "r");
+        if (f) {
+            if (fscanf(f, "%7s %8s", c[0].user, c[0].hash) != 2) memset(&c[0], 0, sizeof c[0]);
+            fclose(f);
+        }
+    }
+    if (sofia_addons_key(c[1].hash)) strcpy(c[1].user, SOFIA_ADDONS_USER);
+    if (sofia_account_hash("admin", c[2].hash)) strcpy(c[2].user, "admin");
+    if (addon_pass(pw, sizeof pw)) { sofia_hash(pw, c[3].hash); strcpy(c[3].user, "admin"); }
+    for (int i = 0; i < SOFIA_LOGINS; i++) {
+        int dup = !c[i].hash[0] || !c[i].user[0];
+        for (int j = 0; j < n && !dup; j++) dup = !strcmp(out[j].user, c[i].user) && !strcmp(out[j].hash, c[i].hash);
+        if (!dup) out[n++] = c[i];
     }
     return n;
 }
-static SOFIA_UNUSED void sofia_hash_worked(const char *hash) {
-    if (!strcmp(sofia_ok_hash, hash)) return;
-    memcpy(sofia_ok_hash, hash, 9);
-    FILE *f = fopen("/var/sofia_ok_hash", "w");
-    if (f) { fprintf(f, "%s\n", hash); fclose(f); chmod("/var/sofia_ok_hash", 0600); }
+static SOFIA_UNUSED void sofia_login_worked(const sofia_login_t *l) {
+    if (!strcmp(sofia_ok_login.user, l->user) && !strcmp(sofia_ok_login.hash, l->hash)) return;
+    sofia_ok_login = *l;
+    FILE *f = fopen("/var/sofia_ok_login", "w");
+    if (f) { fprintf(f, "%s %s\n", l->user, l->hash); fclose(f); chmod("/var/sofia_ok_login", 0600); }
 }
 
 #endif

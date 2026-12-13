@@ -10,7 +10,7 @@
 ## How it works
 
 - `eventd` subscribes to the local Sofia's alarms over DVRIP (message 1500; events arrive as 1504 `AlarmInfo`), with
-  the camera's own admin login (`../../shared/common/dvrip.h`).
+  the add-ons' own camera account ([`../../README.md`](../../README.md#the-add-ons-own-camera-account)).
 - The X2C-WR reports a person as a pulse: `appEventHumanDetectAlarm` Start and Stop in the same second. So an alarm
   stays on until 10 s after its last event. An event with a Start and no Stop yet stays on.
 - One timestamp per alarm kind is the only state. `reconcile()` derives from it what MQTT and the ONVIF files must

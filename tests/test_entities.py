@@ -150,6 +150,25 @@ async def test_fps_and_budget(
         )
 
 
+async def test_sharpness_keeps_the_high_byte(
+    hass: HomeAssistant, mock_device, config_entry
+) -> None:
+    """Acutance packs two bytes: the sharpness is the low one, the other stays."""
+    color = mock_device.configs["AVEnc.VideoColor"][0][0]["VideoColorParam"]
+    color["Acutance"] = 0x0A08
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    entity_id = "number.garten_image_sharpness"
+    assert float(hass.states.get(entity_id).state) == 8
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": entity_id, "value": 3}, blocking=True
+    )
+    name, value = mock_device.writes[-1]
+    assert value[0]["VideoColorParam"]["Acutance"] == 0x0A03
+
+
 async def test_quality_select(
     hass: HomeAssistant, setup_integration, mock_device
 ) -> None:
