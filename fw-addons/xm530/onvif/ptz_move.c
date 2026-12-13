@@ -87,9 +87,10 @@ int main(int argc, char **argv) {
     }
     if (!cmd) { fprintf(stderr, "usage: ptz_move -m left|right|up|down|in|out|stop [-s N] | -p N | -S N\n"); return 1; }
 
-    char h[3][9], json[768];
-    int n = sofia_admin_hashes(h);    // sofia.h: the account file's hash, then the add-ons password's
-    if (!n) { fprintf(stderr, "no admin password hash to try\n"); return 5; }
+    char json[768];
+    sofia_login_t l[SOFIA_LOGINS];
+    int n = sofia_logins(l);    // sofia.h: the add-ons account, then admin
+    if (!n) { fprintf(stderr, "no login to try\n"); return 5; }
     char *r = NULL, *sid = NULL;
     fd = -1;
     for (int i = 0; i < n && !sid; i++) {
@@ -102,14 +103,14 @@ int main(int argc, char **argv) {
         a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         if (connect(fd, (struct sockaddr *)&a, sizeof a)) { perror("connect"); return 2; }
         snprintf(json, sizeof json,
-                 "{\"EncryptType\":\"MD5\",\"LoginType\":\"DVRIP-Web\",\"PassWord\":\"%s\",\"UserName\":\"admin\"}", h[i]);
+                 "{\"EncryptType\":\"MD5\",\"LoginType\":\"DVRIP-Web\",\"PassWord\":\"%s\",\"UserName\":\"%s\"}", l[i].hash, l[i].user);
         free(r);
         r = rpc(0, 0, 1000, json);
         char *rp = r ? strstr(r, "\"Ret\"") : NULL;    // a refused login also has a SessionID: check Ret
         int lret = rp && (rp = strchr(rp + 5, ':')) ? atoi(rp + 1) : -1;
         sid = (lret == 100 || lret == 515) ? strstr(r, "\"SessionID\"") : NULL;
         if (sid && !(sid = strstr(sid + 11, "0x"))) sid = NULL;
-        if (sid) sofia_hash_worked(h[i]);
+        if (sid) sofia_login_worked(&l[i]);
     }
     if (!sid) { fprintf(stderr, "login failed: %s\n", r ? r : "no reply"); return 3; }
     unsigned session = strtoul(sid, NULL, 16);

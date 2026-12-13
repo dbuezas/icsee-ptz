@@ -12,7 +12,7 @@ over DVRIP (`127.0.0.1:34567`, the stream the iCSee app and Home Assistant alrea
   `SETUP`. A UDP client that goes silent for 90 s (no request, no RTCP) is dropped.
 - Same URL shape as the stock cameras:
   `rtsp://<ip>:554/user=<user>&password=<pass>&channel=1&stream=0.sdp?real_stream` (`stream=1` = sub stream).
-- Login: open by default; see *Password* below. Towards Sofia, `rtspd` logs in with the camera's own admin hash.
+- Login: open by default; see *Password* below. Towards Sofia, `rtspd` logs in with the add-ons' own camera account ([`../../README.md`](../../README.md#the-add-ons-own-camera-account)).
 - The DVRIP stream opens on the first PLAY and closes 10 s after the last client leaves, so it costs nothing when
   nobody watches. Several clients share one stream. Up to 6 clients.
 - A client that joins a stream already running (a 2nd viewer, or the same one reopening within those 10 s) gets a

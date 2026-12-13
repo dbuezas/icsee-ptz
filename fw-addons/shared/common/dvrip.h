@@ -1,5 +1,5 @@
 // A small DVRIP client for the add-ons that talk to the local Sofia (127.0.0.1:34567).
-// Protocol as in custom_components/icsee_ptz/asyncio_dvrip.py. Login uses the camera's own admin hash (sofia.h), so
+// Protocol as in custom_components/icsee_ptz/asyncio_dvrip.py. Login uses the add-ons account, or admin (sofia.h), so
 // it follows the camera's password with nothing to set up.
 //
 //   dvrip_t d; dvrip_open(&d)            connect + login; 0 on success
@@ -120,8 +120,8 @@ static DVRIP_UNUSED void dvrip_close(dvrip_t *d) {
     d->fd = -1;
 }
 
-// One DVRIP login with a given password hash. 0 on success.
-static int dvrip_login_hash(dvrip_t *d, const char *hash) {
+// One DVRIP login with a given user and password hash. 0 on success.
+static int dvrip_login_hash(dvrip_t *d, const char *user, const char *hash) {
     d->fd = -1;
     d->session = d->seq = 0;
     int fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -135,7 +135,7 @@ static int dvrip_login_hash(dvrip_t *d, const char *hash) {
     d->fd = fd;
     char json[256];
     snprintf(json, sizeof json,
-             "{\"EncryptType\":\"MD5\",\"LoginType\":\"DVRIP-Web\",\"PassWord\":\"%s\",\"UserName\":\"admin\"}", hash);
+             "{\"EncryptType\":\"MD5\",\"LoginType\":\"DVRIP-Web\",\"PassWord\":\"%s\",\"UserName\":\"%s\"}", hash, user);
     char *r = dvrip_call(d, 1000, json, NULL);
     int ret = dvrip_ret(r);
     const char *sid = r ? strstr(r, "\"SessionID\"") : NULL;
@@ -145,12 +145,64 @@ static int dvrip_login_hash(dvrip_t *d, const char *hash) {
     return 0;
 }
 
-// Log in as admin, trying the hashes of sofia_admin_hashes() in order (sofia.h). 0 on success.
+// With an admin session: make the add-ons account (sofia.h) if the account files have none. This is how the account
+// comes back after a factory reset: admin then has no password, so the add-ons log in as admin and make it, before
+// anybody sets a password. Its login hash is random. It is "Sharable": several add-ons are logged in at once (with
+// false, Sofia lets in one session only, and the others get Ret 208). 0 if it was made.
+static int dvrip_make_addons_account(dvrip_t *d) {
+    char key[9];
+    if (sofia_addons_key(key)) return -1;
+    static const char ch[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    unsigned char rnd[8];
+    FILE *u = fopen("/dev/urandom", "r");
+    if (!u) return -1;
+    size_t got = fread(rnd, 1, sizeof rnd, u);
+    fclose(u);
+    if (got != sizeof rnd) return -1;
+    for (int i = 0; i < 8; i++) key[i] = ch[rnd[i] % 62];
+    key[8] = 0;
+    // the admin group's rights: in the group object, "AuthorityList" comes before "Name" (sorted keys)
+    char *g = dvrip_call(d, 1474, dvrip_fmt(d, "{\"Name\":\"Groups\",\"SessionID\":\"%S\"}"), NULL);
+    const char *list = NULL, *end = NULL;
+    for (const char *p = g; p && (p = strstr(p, "\"AuthorityList\"")); p += 15) {
+        const char *b = strchr(p, '['), *e = b ? strchr(b, ']') : NULL;
+        const char *nm = e ? strstr(e, "\"Name\"") : NULL, *close = e ? strchr(e, '}') : NULL;
+        if (!nm || (close && close < nm)) continue;
+        nm = strchr(nm + 6, '"');
+        if (nm && !strncmp(nm, "\"admin\"", 7)) { list = b; end = e + 1; break; }
+    }
+    int ret = -1;
+    if (list) {
+        size_t n = (size_t)(end - list) + 512;
+        char *json = malloc(n);
+        if (json) {
+            snprintf(json, n,
+                     "{\"EncryptType\":\"MD5\",\"SessionID\":\"0x%08X\",\"User\":{\"AuthorityList\":%.*s,\"Group\":\"admin\","
+                     "\"Memo\":\"" SOFIA_ADDONS_MEMO "%s\",\"Name\":\"" SOFIA_ADDONS_USER "\",\"Password\":\"%s\","
+                     "\"Reserved\":false,\"Sharable\":true}}",
+                     d->session, (int)(end - list), list, key, key);
+            char *r = dvrip_call(d, 1482, json, NULL);
+            ret = dvrip_ret(r) == 100 ? 0 : -1;
+            fprintf(stderr, "add-ons account: %s (Ret %d)\n", ret ? "not made" : "made", dvrip_ret(r));
+            free(r);
+            free(json);
+        }
+    }
+    free(g);
+    return ret;
+}
+
+// Log in, trying the logins of sofia_logins() in order (sofia.h). 0 on success. Logged in as admin, it also makes
+// the add-ons account if there is none.
 static DVRIP_UNUSED int dvrip_open(dvrip_t *d) {
-    char h[3][9];
-    int n = sofia_admin_hashes(h);
+    sofia_login_t l[SOFIA_LOGINS];
+    int n = sofia_logins(l);
     for (int i = 0; i < n; i++)
-        if (!dvrip_login_hash(d, h[i])) { sofia_hash_worked(h[i]); return 0; }
+        if (!dvrip_login_hash(d, l[i].user, l[i].hash)) {
+            sofia_login_worked(&l[i]);
+            if (!strcmp(l[i].user, "admin")) dvrip_make_addons_account(d);
+            return 0;
+        }
     d->fd = -1;
     return -1;
 }
