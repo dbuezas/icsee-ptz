@@ -49,9 +49,11 @@ starts from what the camera last said, with no "Loading...", and is read again f
   on the G4-WR): the infrared LEDs, the white LED and the IR-cut filter by hand, and the pins' state.
 
 **Configuration backup** (Device tab): *Export* saves every config section, plus model, serial and firmware, in one
-JSON file. **The file includes the WiFi key and other passwords.** *Import* shows which sections differ from the
-camera now and applies the ones you pick, with the result per section. Network, WiFi and user sections are left out
-unless "Include network, WiFi and user sections" is ticked. A file from another model gets a warning.
+JSON file. With the `admin` login it also saves the settings of the wifi-repeater, lights-only-when-watched and
+local-only add-ons, as `addon:NAME` sections. **The file includes the WiFi key and other passwords.** *Import* shows
+which sections differ from the camera now and applies the ones you pick, with the result per section. Sections the
+camera does not have (an add-on its firmware lacks) are skipped. Network, WiFi and user sections, and the repeater's,
+are left out unless "Include network, WiFi and user sections" is ticked. A file from another model gets a warning.
 
 ## Install
 

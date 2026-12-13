@@ -5,6 +5,7 @@ import { Editor, Check, Num, Pick, Row, Button, Pw, toast, cached, remember, typ
 import { arr, get, hx, isObj, num, obj, str, type JsonObj } from "./json";
 import { PtzOptions } from "./Ptz";
 import Backup from "./Backup";
+import { addonReq, type AddonConf } from "./addon";
 
 const toHx = (n: number): string => "0x" + (n >>> 0).toString(16).toUpperCase().padStart(8, "0");
 const hexFlag = (b: Binding): Binding => [() => hx(b[0]()), (v, delay) => b[1](toHx(Number(v)), delay), b[2]]; // "0x00000001" <-> 1 / true
@@ -237,19 +238,14 @@ function Device() {
   );
 }
 
-// An add-on's config file (key=value lines), through wsdvrip's /addon/NAME HTTP API on the page's own host.
-// Its section is shown only if the firmware has the add-on (GET answers 200). The file on the camera is the truth:
+// An add-on's config file (key=value lines), through addon.ts. Its section is shown only if the firmware has the add-on (GET answers 200). The file on the camera is the truth:
 // every reply replaces `conf`, and a switch is put back to it after each save.
 function addonConf(name: string) {
-  const [conf, setConf0] = createSignal<Record<string, string> | null>(cached("addon:" + name) ?? null);
-  const setConf = (c: Record<string, string>) => setConf0(remember("addon:" + name, c));
+  const [conf, setConf0] = createSignal<AddonConf | null>(cached("addon:" + name) ?? null);
+  const setConf = (c: AddonConf) => setConf0(remember("addon:" + name, c));
   const [busy, setBusy] = createSignal(false), [msg, setMsg] = createSignal({ t: "", bad: false });
-  const req = async (body?: string): Promise<Record<string, string>> => {
-    // admin with the password hash the page keeps after login (the only login the server takes)
-    const r = await fetch(wsUrl().replace(/^ws/, "http") + "addon/" + name, { method: body ? "PUT" : "GET", body,
-      headers: { Authorization: "Basic " + btoa("admin:" + (auth()?.h ?? "")) } });
-    if (!r.ok) throw new Error(r.status == 401 ? "Refused: needs the admin login" : `Failed (HTTP ${r.status})`);
-    const c = Object.fromEntries((await r.text()).split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+  const req = async (body?: string): Promise<AddonConf> => {
+    const c = await addonReq(name, body);
     setConf(c);
     return c;
   };
