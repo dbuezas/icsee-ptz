@@ -175,7 +175,8 @@ this allow-list: **1000** (login), **0x3f1/0x3f2**, **0x585**, **0x590**, **0x59
 | 34568/udp | `App` (G4-WR) | DVRIP over UDP (`NetWork.NetCommon.UDPPort`). Not open on the X2C-WR. |
 | 34569/udp | Sofia / `App` | The IP-search broadcast below (msg 0x5fc). |
 | 23000/tcp | Sofia / `App` | The XM cloud **agent**, a libevent server thread inside Sofia (strings "libagent"/"agent device"). Binds **0.0.0.0** on a settable master port (default 23000, range 23000..65000; code `FUN_0018f818`, bind helper `FUN_00198538`). Minimal HTTP; dispatches by URL only — `/setconfig`, `/delconfig`, `/status`, else 404 (code `FUN_00195da0`). **No authentication** (parser `FUN_00198cb4` reads no auth header; accept `FUN_0018f724` applies only `set_socket_nonblock`, no source-IP check) and **no read-back verb**. `/status` returns only `{ErrorNum, ErrorString:"connected"/"disconnected"}` — no uuid/authcode. A bare connect stays silent; a well-formed `GET /status HTTP/1.0` + `Content-Length: 0` returns `HTTP/1.1 200` with that JSON (tested live, X2C). |
-| 81/tcp, 554/tcp, 3001/udp | `App` (G4-WR) | The G4-WR's own web server, its stock RTSP, and an unknown UDP port. |
+| 81/tcp, 554/tcp | `App` (G4-WR) | The G4-WR's own web server and its stock RTSP. |
+| 3001/udp | `App` (G4-WR) | The "IP Adaptive" listener (thread `UniviewIPAdaptive`, sibling of the 34569 search; handler `FUN_000fa260`, port `0xB90B` from the data pool). It only waits for a Uniview NVR's `SYSTEM_SEARCHIPC_MESSAGE` search packet (≤1024 B into a 1028 B buffer, no overflow) and sets a flag — it **never sends a reply**. Off by default (`NetWork.IPAdaptive=false`). Benign. |
 | 80, 554, 5004-5005/udp, 8080, 3702/udp, 23 | add-ons | This repository's add-ons (web app, RTSP, ONVIF, telnet), not stock. |
 
 ### 1. IP-search broadcast / "change IP by MAC" (msg 0x5fc → reply 0x5fd)
