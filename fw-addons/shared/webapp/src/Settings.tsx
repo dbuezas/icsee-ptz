@@ -224,8 +224,8 @@ const PORTS: Record<string, string> = {
   "tcp 23": "telnet", "tcp 80": "web server and API", "tcp 81": "web server", "tcp 554": "RTSP", "tcp 8080": "ONVIF",
   "tcp 8899": "ONVIF", "tcp 23000": "cloud agent control", "tcp 34567": "DVRIP (apps, Home Assistant)",
   "udp 67": "DHCP", "udp 3702": "ONVIF discovery", "udp 5004": "RTSP over UDP", "udp 5005": "RTSP over UDP",
-  "udp 5353": "mDNS .local", "udp 34568": "DVRIP over UDP", "udp 34569": "DVRIP discovery",
-  "mdnsrelay udp": "mDNS relay, one-shot queries",
+  "udp 3001": "NVR search listener (IP Adaptive, idle)", "udp 5353": "mDNS .local", "udp 34568": "DVRIP over UDP",
+  "udp 34569": "DVRIP discovery", "mdnsrelay udp": "mDNS relay, one-shot queries",
 };
 // which add-on or app a program belongs to, by its process name (so even a random port of it gets an owner)
 const FIRMWARE = "Camera firmware";
