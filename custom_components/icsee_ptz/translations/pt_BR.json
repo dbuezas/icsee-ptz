@@ -32,5 +32,23 @@
         }
       }
     }
+  },
+  "issues": {
+    "multi_lens_needs_go2rtc": {
+      "title": "{name}: um go2rtc completo mostra cada lente",
+      "description": "{name} tem várias lentes. Por RTSP ela envia a primeira lente para todos assim que duas estão abertas, então cada lente precisa de DVRIP. O go2rtc embutido no Home Assistant não reproduz DVRIP. Instale um go2rtc completo (por exemplo o add-on go2rtc), adicione isto ao `configuration.yaml` e reinicie o Home Assistant. `localhost` funciona para o add-on; para um go2rtc em outra máquina use o IP dela. Ao abrir o endereço no navegador, a página do go2rtc deve aparecer.\n\n```yaml\ngo2rtc:\n  url: http://localhost:1984\n```"
+    },
+    "no_rtsp_needs_go2rtc": {
+      "title": "{name}: um go2rtc completo reproduz o vídeo",
+      "description": "{name} não tem servidor RTSP, então o vídeo usa DVRIP. O go2rtc embutido no Home Assistant não reproduz DVRIP. Instale um go2rtc completo (por exemplo o add-on go2rtc), adicione isto ao `configuration.yaml` e reinicie o Home Assistant. `localhost` funciona para o add-on; para um go2rtc em outra máquina use o IP dela. Ao abrir o endereço no navegador, a página do go2rtc deve aparecer.\n\n```yaml\ngo2rtc:\n  url: http://localhost:1984\n```"
+    },
+    "reboot_required": {
+      "title": "{name} precisa reiniciar",
+      "description": "Uma configuração foi salva, mas a câmera só a aplica depois de reiniciar. Aperte o botão Reiniciar de {name}."
+    },
+    "rtsp_disabled": {
+      "title": "{name}: ligue o servidor RTSP para o vídeo",
+      "description": "O Home Assistant reproduz o vídeo da câmera por RTSP, mas o servidor RTSP de {name} está desligado. Ligue o interruptor **Servidor RTSP** para ver o vídeo.\n\nOu, para manter o RTSP desligado: instale um go2rtc completo (por exemplo o add-on go2rtc), adicione isto ao `configuration.yaml` e reinicie o Home Assistant. O vídeo passa a usar DVRIP. `localhost` funciona para o add-on; para um go2rtc em outra máquina use o IP dela. Ao abrir o endereço no navegador, a página do go2rtc deve aparecer.\n\n```yaml\ngo2rtc:\n  url: http://localhost:1984\n```"
+    }
   }
 }
