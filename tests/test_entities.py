@@ -874,6 +874,7 @@ class FakeGo2rtc:
 
 FEED = f"icsee_ptz_{SERIAL}_ch"
 GO2RTC_RTSP = "rtsp://localhost:8554/"
+GO2RTC_TS = "http://localhost:1984/api/stream.ts?src="
 DVRIP = "dvrip://admin:secret@192.0.2.10:34567"
 
 
@@ -905,7 +906,7 @@ async def test_dvrip_recordings_use_go2rtc_rtsp(
     ):
         stream = await camera.async_create_stream()
     feed, aac = f"{FEED}0_s0", f"{FEED}0_s0_aac"
-    assert stream.source == f"{GO2RTC_RTSP}{aac}?video&audio=aac"
+    assert stream.source == f"{GO2RTC_TS}{aac}"
     # Only the feed talks to the camera; the AAC copy reads the feed
     assert go2rtc.streams == {
         feed: [f"{DVRIP}?channel=0&subtype=0"],
@@ -1009,7 +1010,7 @@ async def test_rtsp_recordings_get_sound_through_go2rtc(
     ):
         stream = await camera.async_create_stream()
     feed, aac = f"{FEED}0_s0", f"{FEED}0_s0_aac"
-    assert stream.source == f"{GO2RTC_RTSP}{aac}?video&audio=aac"
+    assert stream.source == f"{GO2RTC_TS}{aac}"
     assert go2rtc.streams == {
         feed: [rtsp],
         aac: [f"{GO2RTC_RTSP}{feed}", f"ffmpeg:{aac}#audio=aac"],

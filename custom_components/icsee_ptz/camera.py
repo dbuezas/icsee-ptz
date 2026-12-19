@@ -12,8 +12,10 @@ go2rtc can't play it.
 
 Recordings (camera.record) and HLS use Home Assistant's own ffmpeg, which has no
 DVRIP, and recordings drop the cameras' G.711 sound (#79). With a full go2rtc,
-the camera gives them go2rtc's copy of the stream over RTSP, with AAC sound, for
-RTSP cameras too.
+the camera gives them go2rtc's copy of the stream, with AAC sound, for RTSP
+cameras too. It comes as MPEG-TS over HTTP, not RTSP: Home Assistant gives an
+RTSP source 5 s to answer, and go2rtc takes longer to open a lens without a
+microphone, because it waits 5 s for the sound (#79). Other sources get 30 s.
 
 Some multi-lens cameras have one microphone, heard on the first lens only (#79).
 The other lenses play a go2rtc stream that adds the first lens's sound. go2rtc
@@ -284,7 +286,7 @@ class ICSeeCamera(ICSeeEntity, Camera):
             self._create_stream_lock = asyncio.Lock()
         async with self._create_stream_lock:
             if not self.stream:
-                source = await self._go2rtc_rtsp_source()
+                source = await self._go2rtc_recording_source()
                 if not source and not self._kind()[0]:
                     source = await self.stream_source()  # RTSP, without sound
                 if not source:
@@ -301,16 +303,19 @@ class ICSeeCamera(ICSeeEntity, Camera):
                 self.stream.set_update_callback(self.async_write_ha_state)
             return self.stream
 
-    async def _go2rtc_rtsp_source(self) -> str | None:
-        """This stream as RTSP from go2rtc, with the sound turned into AAC."""
-        if not (source := await self.stream_source()):
+    async def _go2rtc_recording_source(self) -> str | None:
+        """This stream as MPEG-TS from go2rtc, with the sound turned into AAC."""
+        server = _go2rtc_server(self.hass)
+        if not server or not (source := await self.stream_source()):
             return None
         # One per video, like the feed: the main and sub entities of a lens can
         # play the same one
         name = f"{self._feed_name(self.channel, self._stream)}_aac"
         # The second source makes the AAC sound from the first one when asked for
-        rtsp = await self._go2rtc_rtsp(name, [source, f"ffmpeg:{name}#audio=aac"])
-        return rtsp and f"{rtsp}?video&audio=aac"
+        if not await self._go2rtc_rtsp(name, [source, f"ffmpeg:{name}#audio=aac"]):
+            return None
+        # MPEG-TS asks go2rtc for H.264/H.265 video and AAC sound
+        return f"{server[0].rstrip('/')}/api/stream.ts?src={quote(name, safe='')}"
 
     async def _go2rtc_rtsp(self, name: str, sources: list[str]) -> str | None:
         """Make sure the full go2rtc has this stream; return its RTSP address."""
