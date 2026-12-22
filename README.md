@@ -152,8 +152,9 @@ A full go2rtc (the go2rtc add-on, or [WebRTC Camera](https://github.com/AlexxIT/
 - Cameras with several lenses: over RTSP they send the first lens to every viewer as soon as two are open
   ([#79](https://github.com/dbuezas/icsee-ptz/issues/79)). Over DVRIP each lens shows its own picture. If only the
   first lens has sound (one microphone), the other lenses get its sound.
-- Recordings with sound: with a full go2rtc, `camera.record` gets AAC sound from go2rtc's RTSP server (port 8554).
-  Without it, recordings of RTSP cameras have no sound (Home Assistant's recorder drops the cameras' G.711 sound).
+- Recordings with sound: with a full go2rtc, `camera.record` gets the stream with AAC sound from go2rtc, which needs
+  its RTSP server on the default port 8554. Without it, recordings of RTSP cameras have no sound (Home Assistant's
+  recorder drops the cameras' G.711 sound).
 
 Point Home Assistant to it in `configuration.yaml`, then restart Home Assistant. Opening the address in a browser
 should show the go2rtc page:
