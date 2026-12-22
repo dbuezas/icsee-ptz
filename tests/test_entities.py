@@ -910,7 +910,7 @@ async def test_dvrip_recordings_use_go2rtc_rtsp(
     # Only the feed talks to the camera; the AAC copy reads the feed
     assert go2rtc.streams == {
         feed: [f"{DVRIP}?channel=0&subtype=0"],
-        aac: [f"{GO2RTC_RTSP}{feed}", f"ffmpeg:{aac}#audio=aac"],
+        aac: [f"{GO2RTC_RTSP}{feed}", f"ffmpeg:{feed}#audio=aac"],
     }
 
 
@@ -1013,7 +1013,7 @@ async def test_rtsp_recordings_get_sound_through_go2rtc(
     assert stream.source == f"{GO2RTC_TS}{aac}"
     assert go2rtc.streams == {
         feed: [rtsp],
-        aac: [f"{GO2RTC_RTSP}{feed}", f"ffmpeg:{aac}#audio=aac"],
+        aac: [f"{GO2RTC_RTSP}{feed}", f"ffmpeg:{feed}#audio=aac"],
     }
 
 
