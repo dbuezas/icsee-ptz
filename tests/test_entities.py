@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import date, timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -323,6 +324,7 @@ async def test_camera_needs_rtsp(
     from custom_components.icsee_ptz.camera import ICSeeCamera
 
     lens = ICSeeCamera(setup_integration.runtime_data.coordinator, "sub", 1, 2)
+    lens.hass = hass
     assert await lens.stream_source() == (
         "rtsp://192.0.2.10:554/user=admin&password=pa$s@1&channel=2&stream=0.sdp?real_stream"
     )
@@ -821,23 +823,19 @@ async def test_rtsp_off_plays_dvrip_with_full_go2rtc(
     )
 
 
-async def test_dvrip_recordings_use_go2rtc_rtsp(
-    hass: HomeAssistant, setup_integration, mock_device
-) -> None:
-    """Recordings can't open DVRIP: they read go2rtc's RTSP copy with AAC sound."""
-    from types import SimpleNamespace
-    from unittest.mock import patch
+class FakeGo2rtc:
+    """go2rtc's /api/streams: keeps the streams, counts the times one was added."""
 
-    from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS
-    from homeassistant.helpers import entity_component
+    def __init__(self) -> None:
+        self.streams: dict[str, list[str]] = {}
+        self.puts: list[list[tuple[str, str]]] = []
+        self.url = "http://localhost:1984/"
+        self.session = self
 
-    class FullGo2rtc:
-        def async_is_supported(self, stream_source: str) -> bool:
-            return True
+    class _Response:
+        def __init__(self, body=None) -> None:
+            self.body = body
 
-    calls = []
-
-    class Response:
         async def __aenter__(self):
             return self
 
@@ -847,42 +845,112 @@ async def test_dvrip_recordings_use_go2rtc_rtsp(
         def raise_for_status(self):
             pass
 
-    class Session:
-        def put(self, url, params, timeout):
-            calls.append((url, params))
-            return Response()
+        async def json(self):
+            return self.body
+
+    def get(self, url, timeout):
+        assert url == "http://localhost:1984/api/streams"
+
+        # Like go2rtc: the login is hidden, a running ffmpeg: source shows its
+        # RTSP address
+        def listed(src: str) -> str:
+            if src.startswith("ffmpeg:"):
+                return f"rtsp://127.0.0.1:8554/?source={src}"
+            return re.sub(r"//[^@/]*@", "//***@", src)
+
+        return self._Response(
+            {
+                name: {"producers": [{"url": listed(src)} for src in sources]}
+                for name, sources in self.streams.items()
+            }
+        )
+
+    def put(self, url, params, timeout):
+        assert url == "http://localhost:1984/api/streams"
+        self.puts.append(params)
+        self.streams[params[0][1]] = [src for key, src in params[1:]]
+        return self._Response()
+
+
+FEED = f"icsee_ptz_{SERIAL}_ch"
+GO2RTC_RTSP = "rtsp://localhost:8554/"
+GO2RTC_TS = "http://localhost:1984/api/stream.ts?src="
+DVRIP = "dvrip://admin:secret@192.0.2.10:34567"
+
+
+def _fake_stream(hass, source, **kw):
+    return SimpleNamespace(source=source, set_update_callback=lambda cb: None)
+
+
+def _camera(hass: HomeAssistant, entity_id: str):
+    from homeassistant.helpers import entity_component
+
+    return hass.data[entity_component.DATA_INSTANCES]["camera"].get_entity(entity_id)
+
+
+async def test_dvrip_recordings_use_go2rtc_rtsp(
+    hass: HomeAssistant, setup_integration, mock_device
+) -> None:
+    """Recordings can't open DVRIP: they read go2rtc's RTSP copy with AAC sound."""
+    from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS
+
+    class FullGo2rtc:
+        def async_is_supported(self, stream_source: str) -> bool:
+            return True
 
     hass.data.setdefault(DATA_WEBRTC_PROVIDERS, set()).add(FullGo2rtc())
-    hass.data["go2rtc"] = SimpleNamespace(
-        url="http://localhost:1984/", session=Session()
-    )
-    camera = hass.data[entity_component.DATA_INSTANCES]["camera"].get_entity(
-        "camera.garten_main_stream"
-    )
+    hass.data["go2rtc"] = go2rtc = FakeGo2rtc()
+    camera = _camera(hass, "camera.garten_main_stream")
     with patch(
-        "custom_components.icsee_ptz.camera.create_stream",
-        side_effect=lambda hass, source, **kw: SimpleNamespace(
-            source=source, set_update_callback=lambda cb: None
-        ),
+        "custom_components.icsee_ptz.camera.create_stream", side_effect=_fake_stream
     ):
         stream = await camera.async_create_stream()
-    name = f"icsee_ptz_{camera.unique_id}_aac"
-    assert stream.source == f"rtsp://localhost:8554/{name}?video&audio=aac"
-    url, params = calls[0]
-    assert url == "http://localhost:1984/api/streams"
-    assert params == [
-        ("name", name),
-        ("src", "dvrip://admin:secret@192.0.2.10:34567?channel=0&subtype=0"),
-        ("src", f"ffmpeg:{name}#audio=aac"),
+    feed, aac = f"{FEED}0_s0", f"{FEED}0_s0_aac"
+    assert stream.source == f"{GO2RTC_TS}{aac}"
+    # Only the feed talks to the camera; the AAC copy reads the feed
+    assert go2rtc.streams == {
+        feed: [f"{DVRIP}?channel=0&subtype=0"],
+        aac: [f"{GO2RTC_RTSP}{feed}", f"ffmpeg:{aac}#audio=aac"],
+    }
+
+
+async def test_one_go2rtc_stream_per_video(
+    hass: HomeAssistant, setup_integration, mock_device
+) -> None:
+    """Each video gets one connection to the camera, however many viewers (#79).
+
+    Adding a stream again makes go2rtc replace it, while the old one keeps its
+    viewers and its connections to the camera: so a stream is only added once.
+    """
+    from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS
+
+    class FullGo2rtc:
+        def async_is_supported(self, stream_source: str) -> bool:
+            return True
+
+    hass.data.setdefault(DATA_WEBRTC_PROVIDERS, set()).add(FullGo2rtc())
+    hass.data["go2rtc"] = go2rtc = FakeGo2rtc()
+    camera = _camera(hass, "camera.garten_main_stream")
+    for _ in range(3):  # a viewer, snapshots...
+        assert await camera.stream_source() == f"{GO2RTC_RTSP}{FEED}0_s0"
+    assert len(go2rtc.puts) == 1
+    # A changed source (here: another camera address) replaces the stream
+    camera.device.host = "192.0.2.11"
+    await camera.stream_source()
+    assert go2rtc.streams[f"{FEED}0_s0"] == [
+        "dvrip://admin:secret@192.0.2.11:34567?channel=0&subtype=0"
     ]
+    assert len(go2rtc.puts) == 2
+    # go2rtc lost it (deleted, or go2rtc started without its config): added again
+    del go2rtc.streams[f"{FEED}0_s0"]
+    await camera.stream_source()
+    assert len(go2rtc.puts) == 3
 
 
 async def test_other_lenses_borrow_the_first_lens_sound(
     hass: HomeAssistant, setup_integration, mock_device
 ) -> None:
     """One microphone, heard on the first lens only (#79)."""
-    from types import SimpleNamespace
-
     from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS
 
     from custom_components.icsee_ptz.camera import ICSeeCamera
@@ -890,23 +958,6 @@ async def test_other_lenses_borrow_the_first_lens_sound(
     class FullGo2rtc:
         def async_is_supported(self, stream_source: str) -> bool:
             return True
-
-    calls = []
-
-    class Response:
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *exc):
-            return False
-
-        def raise_for_status(self):
-            pass
-
-    class Session:
-        def put(self, url, params, timeout):
-            calls.append(params)
-            return Response()
 
     entry = setup_integration
     coordinator = entry.runtime_data.coordinator
@@ -917,85 +968,53 @@ async def test_other_lenses_borrow_the_first_lens_sound(
     hass.data.setdefault(DATA_WEBRTC_PROVIDERS, set()).add(FullGo2rtc())
     first = ICSeeCamera(coordinator, "main", 0, 0)
     lens = ICSeeCamera(coordinator, "main", 0, 2)
-    first.hass = lens.hass = hass
-    lens.entity_id = "camera.lens_2"
+    lens_sub = ICSeeCamera(coordinator, "sub", 1, 2)  # plays the main stream too
+    other = ICSeeCamera(coordinator, "main", 0, 1)
+    for camera in (first, lens, lens_sub, other):
+        camera.hass = hass
 
     # Without a go2rtc address to add streams to: the lens alone
-    assert await lens.stream_source() == (
-        "dvrip://admin:secret@192.0.2.10:34567?channel=2&subtype=0"
-    )
-    hass.data["go2rtc"] = SimpleNamespace(
-        url="http://localhost:1984", session=Session()
-    )
+    assert await lens.stream_source() == f"{DVRIP}?channel=2&subtype=0"
+    hass.data["go2rtc"] = go2rtc = FakeGo2rtc()
     # The first lens has the microphone: it plays alone
-    assert await first.stream_source() == (
-        "dvrip://admin:secret@192.0.2.10:34567?channel=0&subtype=0"
-    )
-    assert not calls
+    assert await first.stream_source() == f"{GO2RTC_RTSP}{FEED}0_s0"
     # The other lenses add its sub stream, which go2rtc uses for the sound only
-    # when the lens has none
-    name = f"icsee_ptz_{lens.unique_id}_sound"
-    assert await lens.stream_source() == f"rtsp://localhost:8554/{name}"
-    assert calls == [
-        [
-            ("name", name),
-            ("src", "dvrip://admin:secret@192.0.2.10:34567?channel=2&subtype=0"),
-            ("src", "dvrip://admin:secret@192.0.2.10:34567?channel=0&subtype=1"),
-        ]
-    ]
+    # when the lens has none. Its feed is shared, and so is the lens's feed
+    assert await lens.stream_source() == f"{GO2RTC_RTSP}{FEED}2_s0"
+    assert await lens_sub.stream_source() == f"{GO2RTC_RTSP}{FEED}2_s0"
+    assert await other.stream_source() == f"{GO2RTC_RTSP}{FEED}1_s0"
+    assert go2rtc.streams == {
+        f"{FEED}0_s0": [f"{DVRIP}?channel=0&subtype=0"],
+        f"{FEED}0_s1": [f"{DVRIP}?channel=0&subtype=1"],
+        f"{FEED}2_s0": [f"{DVRIP}?channel=2&subtype=0", f"{GO2RTC_RTSP}{FEED}0_s1"],
+        f"{FEED}1_s0": [f"{DVRIP}?channel=1&subtype=0", f"{GO2RTC_RTSP}{FEED}0_s1"],
+    }
+    assert len(go2rtc.puts) == 4  # each one once
 
 
 async def test_rtsp_recordings_get_sound_through_go2rtc(
     hass: HomeAssistant, setup_integration, mock_device
 ) -> None:
     """Recordings drop G.711 sound: RTSP cameras record go2rtc's AAC copy too."""
-    from types import SimpleNamespace
-    from unittest.mock import patch
-
-    from homeassistant.helpers import entity_component
-
-    calls = []
-
-    class Response:
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *exc):
-            return False
-
-        def raise_for_status(self):
-            pass
-
-    class Session:
-        def put(self, url, params, timeout):
-            calls.append(params)
-            return Response()
-
     await hass.services.async_call(
         "switch", "turn_on", {"entity_id": "switch.garten_rtsp_server"}, blocking=True
     )
     await hass.async_block_till_done()
-    camera = hass.data[entity_component.DATA_INSTANCES]["camera"].get_entity(
-        "camera.garten_main_stream"
-    )
+    camera = _camera(hass, "camera.garten_main_stream")
     rtsp = await camera.stream_source()
     assert rtsp.startswith("rtsp://192.0.2.10:")
 
-    def fake_stream(hass, source, **kw):
-        return SimpleNamespace(source=source, set_update_callback=lambda cb: None)
-
-    hass.data["go2rtc"] = SimpleNamespace(
-        url="http://localhost:1984", session=Session()
-    )
+    hass.data["go2rtc"] = go2rtc = FakeGo2rtc()
     with patch(
-        "custom_components.icsee_ptz.camera.create_stream", side_effect=fake_stream
+        "custom_components.icsee_ptz.camera.create_stream", side_effect=_fake_stream
     ):
         stream = await camera.async_create_stream()
-    name = f"icsee_ptz_{camera.unique_id}_aac"
-    assert stream.source == f"rtsp://localhost:8554/{name}?video&audio=aac"
-    assert calls == [
-        [("name", name), ("src", rtsp), ("src", f"ffmpeg:{name}#audio=aac")]
-    ]
+    feed, aac = f"{FEED}0_s0", f"{FEED}0_s0_aac"
+    assert stream.source == f"{GO2RTC_TS}{aac}"
+    assert go2rtc.streams == {
+        feed: [rtsp],
+        aac: [f"{GO2RTC_RTSP}{feed}", f"ffmpeg:{aac}#audio=aac"],
+    }
 
 
 def test_wifi_repeater_conf() -> None:

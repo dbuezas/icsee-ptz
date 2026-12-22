@@ -12,13 +12,26 @@ go2rtc can't play it.
 
 Recordings (camera.record) and HLS use Home Assistant's own ffmpeg, which has no
 DVRIP, and recordings drop the cameras' G.711 sound (#79). With a full go2rtc,
-the camera gives them go2rtc's copy of the stream over RTSP, with AAC sound, for
-RTSP cameras too.
+the camera gives them go2rtc's copy of the stream, with AAC sound, for RTSP
+cameras too. It comes as MPEG-TS over HTTP, not RTSP: Home Assistant gives an
+RTSP source 5 s to answer, and go2rtc takes longer to open a lens without a
+microphone, because it waits 5 s for the sound (#79). Other sources get 30 s.
 
 Some multi-lens cameras have one microphone, heard on the first lens only (#79).
 The other lenses play a go2rtc stream that adds the first lens's sound. go2rtc
 takes each track from the first source that has it, so a lens with its own sound
 keeps it.
+
+One connection per video. go2rtc opens its own connection to the camera for
+every stream name, even when two streams have the same source, and a camera
+takes only a few connections (#79: a lens stopped recording). So with a full
+go2rtc, each video of the camera (lens + stream number) gets one go2rtc stream,
+the "feed", which alone talks to the camera. Everything else reads the feed
+from go2rtc over RTSP: Home Assistant's own stream of the entity, the AAC copy
+for recordings, and the other lenses for the sound. A stream is only added when
+go2rtc lacks it or it was added with other sources: adding it again makes go2rtc
+replace it with a new one, while the old one keeps its viewers and its
+connections.
 """
 
 from __future__ import annotations
@@ -34,6 +47,7 @@ from homeassistant.components.camera import Camera, CameraEntityFeature
 from homeassistant.components.camera.prefs import get_dynamic_camera_stream_settings
 from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS
 from homeassistant.components.stream import Stream, create_stream
+from homeassistant.const import CONF_UNIQUE_ID
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -79,6 +93,24 @@ def _go2rtc_server(hass: HomeAssistant) -> tuple[str, aiohttp.ClientSession] | N
     if not url or not session or urlparse(url).scheme not in ("http", "https"):
         return None
     return url, session
+
+
+class _Go2rtcStreams:
+    """The streams this integration added to the full go2rtc, and their sources.
+
+    go2rtc's API hides the login in the sources it lists, and shows a running
+    ffmpeg: source by another address, so the sources can't be compared with
+    what go2rtc lists. Only this integration adds these streams, so it
+    remembers what it added.
+    """
+
+    def __init__(self) -> None:
+        self.lock = asyncio.Lock()  # so two entities don't both add one stream
+        self.added: dict[tuple[str, str], list[str]] = {}  # (go2rtc url, name)
+
+
+def _go2rtc_streams(hass: HomeAssistant) -> _Go2rtcStreams:
+    return hass.data.setdefault(f"{DOMAIN}_go2rtc_streams", _Go2rtcStreams())
 
 
 def _uses_dvrip(hass: HomeAssistant, coordinator: ICSeeCoordinator) -> bool:
@@ -205,21 +237,35 @@ class ICSeeCamera(ICSeeEntity, Camera):
             f"?channel={channel}&subtype={subtype}"
         )
 
+    def _feed_name(self, channel: int, subtype: int) -> str:
+        serial = self.coordinator.config_entry.data[CONF_UNIQUE_ID]
+        return f"{DOMAIN}_{serial}_ch{channel}_s{subtype}"
+
     async def stream_source(self) -> str | None:
+        """The camera's address, or with a full go2rtc, its feed there."""
+        if not (source := self._camera_source()):
+            return None
+        sources = [source]
+        if (
+            self.channel
+            and _multi_lens(self.coordinator)
+            and _uses_dvrip(self.hass, self.coordinator)
+        ):
+            # The first lens's sub stream brings the sound, if this lens has none
+            sound = await self._go2rtc_rtsp(self._feed_name(0, 1), [self._dvrip(0, 1)])
+            if not sound:
+                return source  # go2rtc is not reachable: the lens alone
+            sources.append(sound)
+        feed = self._feed_name(self.channel, self._stream)
+        return await self._go2rtc_rtsp(feed, sources) or source
+
+    def _camera_source(self) -> str | None:
+        """The camera's own address of this stream: DVRIP or RTSP."""
         device = self.device
         rtsp = _rtsp(self.coordinator)
         if _uses_dvrip(self.hass, self.coordinator):
             # Only a full go2rtc can play this (the built-in one has no DVRIP)
-            dvrip = self._dvrip(self.channel, self._stream)
-            if self.channel == 0 or not _multi_lens(self.coordinator):
-                return dvrip
-            # The first lens's sub stream brings the sound, if this lens has none
-            return (
-                await self._go2rtc_rtsp(
-                    f"{DOMAIN}_{self.unique_id}_sound", [dvrip, self._dvrip(0, 1)]
-                )
-                or dvrip
-            )
+            return self._dvrip(self.channel, self._stream)
         if not rtsp or not rtsp.get("IsServer"):
             return None
         port = (rtsp.get("Server") or {}).get("Port") or 554
@@ -240,7 +286,7 @@ class ICSeeCamera(ICSeeEntity, Camera):
             self._create_stream_lock = asyncio.Lock()
         async with self._create_stream_lock:
             if not self.stream:
-                source = await self._go2rtc_rtsp_source()
+                source = await self._go2rtc_recording_source()
                 if not source and not self._kind()[0]:
                     source = await self.stream_source()  # RTSP, without sound
                 if not source:
@@ -257,28 +303,43 @@ class ICSeeCamera(ICSeeEntity, Camera):
                 self.stream.set_update_callback(self.async_write_ha_state)
             return self.stream
 
-    async def _go2rtc_rtsp_source(self) -> str | None:
-        """This stream as RTSP from go2rtc, with the sound turned into AAC."""
-        if not (source := await self.stream_source()):
+    async def _go2rtc_recording_source(self) -> str | None:
+        """This stream as MPEG-TS from go2rtc, with the sound turned into AAC."""
+        server = _go2rtc_server(self.hass)
+        if not server or not (source := await self.stream_source()):
             return None
-        name = f"{DOMAIN}_{self.unique_id}_aac"
+        # One per video, like the feed: the main and sub entities of a lens can
+        # play the same one
+        name = f"{self._feed_name(self.channel, self._stream)}_aac"
         # The second source makes the AAC sound from the first one when asked for
-        rtsp = await self._go2rtc_rtsp(name, [source, f"ffmpeg:{name}#audio=aac"])
-        return rtsp and f"{rtsp}?video&audio=aac"
+        if not await self._go2rtc_rtsp(name, [source, f"ffmpeg:{name}#audio=aac"]):
+            return None
+        # MPEG-TS asks go2rtc for H.264/H.265 video and AAC sound
+        return f"{server[0].rstrip('/')}/api/stream.ts?src={quote(name, safe='')}"
 
     async def _go2rtc_rtsp(self, name: str, sources: list[str]) -> str | None:
-        """Add a stream to the full go2rtc; return its RTSP address."""
+        """Make sure the full go2rtc has this stream; return its RTSP address."""
         if not (server := _go2rtc_server(self.hass)):
             return None
         url, session = server
+        api = f"{url.rstrip('/')}/api/streams"
+        timeout = aiohttp.ClientTimeout(total=10)
+        streams = _go2rtc_streams(self.hass)
         try:
-            async with session.put(
-                f"{url.rstrip('/')}/api/streams",
-                params=[("name", name), *(("src", src) for src in sources)],
-                timeout=aiohttp.ClientTimeout(total=10),
-            ) as resp:
-                resp.raise_for_status()
-        except (aiohttp.ClientError, TimeoutError) as err:
+            async with streams.lock:
+                async with session.get(api, timeout=timeout) as resp:
+                    resp.raise_for_status()
+                    listed = await resp.json() or {}
+                # Missing (go2rtc lost it) or added with other sources
+                if name not in listed or streams.added.get((url, name)) != sources:
+                    async with session.put(
+                        api,
+                        params=[("name", name), *(("src", src) for src in sources)],
+                        timeout=timeout,
+                    ) as resp:
+                        resp.raise_for_status()
+                    streams.added[(url, name)] = sources
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             _LOGGER.warning(
                 "%s: go2rtc did not add the stream: %s", self.entity_id, err
             )
