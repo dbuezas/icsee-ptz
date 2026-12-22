@@ -310,9 +310,12 @@ class ICSeeCamera(ICSeeEntity, Camera):
             return None
         # One per video, like the feed: the main and sub entities of a lens can
         # play the same one
-        name = f"{self._feed_name(self.channel, self._stream)}_aac"
-        # The second source makes the AAC sound from the first one when asked for
-        if not await self._go2rtc_rtsp(name, [source, f"ffmpeg:{name}#audio=aac"]):
+        feed = self._feed_name(self.channel, self._stream)
+        name = f"{feed}_aac"
+        # The second source makes the AAC sound from the feed when asked for. Not
+        # from this stream itself: go2rtc would then reconnect the first source to
+        # add the sound, which can fail and leave the recording silent (#79)
+        if not await self._go2rtc_rtsp(name, [source, f"ffmpeg:{feed}#audio=aac"]):
             return None
         # MPEG-TS asks go2rtc for H.264/H.265 video and AAC sound
         return f"{server[0].rstrip('/')}/api/stream.ts?src={quote(name, safe='')}"
