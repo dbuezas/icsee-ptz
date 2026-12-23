@@ -61,6 +61,9 @@ _LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 0
 
 GO2RTC_RTSP_PORT = 8554  # go2rtc's default RTSP server port
+# Home Assistant gives its built-in go2rtc this address, but listens on a unix
+# socket: nothing else can open streams there (#104)
+BUILT_IN_GO2RTC_URL = "http://localhost:11984"
 
 STREAMS = (("main", 0), ("sub", 1))  # (translation/unique key, stream number)
 
@@ -86,11 +89,16 @@ def _plays_dvrip(hass: HomeAssistant) -> bool:
 
 
 def _go2rtc_server(hass: HomeAssistant) -> tuple[str, aiohttp.ClientSession] | None:
-    """URL and session of the go2rtc set with `go2rtc: url:` (go2rtc's own data)."""
+    """URL and session of the go2rtc set with `go2rtc: url:` (go2rtc's own data).
+
+    None for the built-in go2rtc, which is in the same data.
+    """
     config = hass.data.get("go2rtc")
     url = getattr(config, "url", None)
     session = getattr(config, "session", None)
     if not url or not session or urlparse(url).scheme not in ("http", "https"):
+        return None
+    if url.rstrip("/") == BUILT_IN_GO2RTC_URL:
         return None
     return url, session
 

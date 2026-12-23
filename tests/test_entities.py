@@ -849,7 +849,7 @@ class FakeGo2rtc:
             return self.body
 
     def get(self, url, timeout):
-        assert url == "http://localhost:1984/api/streams"
+        assert url == f"{self.url}api/streams"
 
         # Like go2rtc: the login is hidden, a running ffmpeg: source shows its
         # RTSP address
@@ -866,7 +866,7 @@ class FakeGo2rtc:
         )
 
     def put(self, url, params, timeout):
-        assert url == "http://localhost:1984/api/streams"
+        assert url == f"{self.url}api/streams"
         self.puts.append(params)
         self.streams[params[0][1]] = [src for key, src in params[1:]]
         return self._Response()
@@ -912,6 +912,32 @@ async def test_dvrip_recordings_use_go2rtc_rtsp(
         feed: [f"{DVRIP}?channel=0&subtype=0"],
         aac: [f"{GO2RTC_RTSP}{feed}", f"ffmpeg:{feed}#audio=aac"],
     }
+
+
+async def test_built_in_go2rtc_plays_the_camera_directly(
+    hass: HomeAssistant, setup_integration, mock_device
+) -> None:
+    """Nothing but Home Assistant can reach the built-in go2rtc's streams (#104)."""
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.garten_rtsp_server"}, blocking=True
+    )
+    hass.data["go2rtc"] = go2rtc = FakeGo2rtc()
+    go2rtc.url = "http://localhost:11984/"
+    camera = _camera(hass, "camera.garten_main_stream")
+    source = await camera.stream_source()
+    assert source.startswith("rtsp://192.0.2.10:554/")
+    # Home Assistant's own stream of the entity: HLS and recordings
+    with (
+        patch(
+            "custom_components.icsee_ptz.camera.create_stream", side_effect=_fake_stream
+        ),
+        patch(
+            "homeassistant.components.camera.create_stream", side_effect=_fake_stream
+        ),
+    ):
+        stream = await camera.async_create_stream()
+    assert stream.source == source
+    assert not go2rtc.puts
 
 
 async def test_one_go2rtc_stream_per_video(
