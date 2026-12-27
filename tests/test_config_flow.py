@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import asdict
 from unittest.mock import patch
 
+import pytest
+
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -325,3 +327,82 @@ async def test_reauth_dropped_when_login_works_again(
         cb()
     await hass.async_block_till_done()
     assert not reauth_flows()
+
+
+HASH = "aB3dE6gH"
+
+
+@pytest.fixture
+def logins(mock_device):
+    """A camera that takes only the hash HASH. Lists the logins tried: is_hash."""
+    tried: list[bool] = []
+
+    class Camera:
+        second_error: Exception = AuthFailed("x")
+
+        def __init__(self, host, port, username, password, password_is_hash=False):
+            tried.append(password_is_hash)
+            self.ok = password_is_hash and password == HASH
+
+        async def async_check(self):
+            if self.ok:
+                return mock_device.system_info
+            raise self.second_error if tried[-1] else AuthFailed("x")
+
+    with patch("custom_components.icsee_ptz.config_flow.ICSeeDevice", Camera):
+        yield tried, Camera
+
+
+async def _add(hass: HomeAssistant, password: str):
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {**LOGIN, "password": password, "host": "192.0.2.10", "port": 34567},
+    )
+
+
+async def test_password_entered_as_hash(hass: HomeAssistant, logins) -> None:
+    """The login from the ONVIF stream address: found once, then stored."""
+    result = await _add(hass, HASH)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["password_is_hash"] is True
+    assert logins[0] == [False, True]
+
+
+@pytest.mark.parametrize(
+    ("password", "second_error", "tried"),
+    [
+        ("wrong", AuthFailed("x"), [False]),  # can't be a hash: no second try
+        ("wrong123", AuthFailed("x"), [False, True]),
+        ("wrong123", CannotConnect("Ret 205"), [False, True]),
+    ],
+)
+async def test_wrong_password_is_still_invalid_auth(
+    hass: HomeAssistant, logins, password, second_error, tried
+) -> None:
+    logins[1].second_error = second_error
+    result = await _add(hass, password)
+    assert result["errors"] == {"base": "invalid_auth"}
+    assert logins[0] == tried
+
+
+async def test_reauth_and_reconfigure_update_password_is_hash(
+    hass: HomeAssistant, mock_device, config_entry
+) -> None:
+    """A normal password entered later replaces a stored hash."""
+    config_entry.add_to_hass(hass)
+    login = {"username": "admin", "password": "secret"}
+    for start, data in (
+        (config_entry.start_reauth_flow, login),
+        (config_entry.start_reconfigure_flow, {**login, "host": "192.0.2.10"}),
+    ):
+        hass.config_entries.async_update_entry(
+            config_entry, data={**config_entry.data, "password_is_hash": True}
+        )
+        result = await start(hass)
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], data)
+        assert result["type"] is FlowResultType.ABORT
+        await hass.async_block_till_done()
+        assert config_entry.data["password_is_hash"] is False

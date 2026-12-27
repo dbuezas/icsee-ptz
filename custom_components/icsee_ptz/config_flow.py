@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from functools import partial
 from ipaddress import IPv6Address, ip_address
 import logging
+import re
 from typing import Any
 
 from getmac import get_mac_address
@@ -43,6 +44,7 @@ from .const import (
     CONF_CHANNEL_COUNT,
     CONF_MOTION_MIN_MS,
     CONF_MOTION_STICK_MS,
+    CONF_PASSWORD_IS_HASH,
     CONF_PRESET,
     CONF_STEP,
     DEFAULT_MOTION_MIN_MS,
@@ -58,6 +60,7 @@ _LOGGER = logging.getLogger(__name__)
 
 CONF_DEVICE = "device"
 MANUAL = "manual"
+SOFIA_HASH = re.compile(r"[0-9A-Za-z]{8}")
 
 
 async def _async_get_mac_address(hass: HomeAssistant, host: str) -> str | None:
@@ -75,14 +78,28 @@ async def _async_get_mac_address(hass: HomeAssistant, host: str) -> str | None:
 
 
 async def _async_validate(hass: HomeAssistant, data: dict[str, Any]) -> dict[str, Any]:
-    """Log in and return SystemInfo. Raise CannotConnect or AuthFailed."""
-    device = ICSeeDevice(
-        data[CONF_HOST], data[CONF_PORT], data[CONF_USERNAME], data[CONF_PASSWORD]
-    )
-    info = await device.async_check()
+    """Log in and return SystemInfo. Raise CannotConnect or AuthFailed.
+
+    Some cameras give out the Sofia hash of the password instead of the password
+    (in the ONVIF stream address). If the password is refused and can be such a
+    hash, try it as one. The answer is added under the synthetic key
+    "_password_is_hash" and stored, so later logins need no second try.
+    """
+    login = (data[CONF_HOST], data[CONF_PORT], data[CONF_USERNAME], data[CONF_PASSWORD])
+    is_hash = False
+    try:
+        info = await ICSeeDevice(*login).async_check()
+    except AuthFailed as err:
+        if not SOFIA_HASH.fullmatch(data[CONF_PASSWORD]):
+            raise
+        is_hash = True
+        try:
+            info = await ICSeeDevice(*login, password_is_hash=True).async_check()
+        except CannotConnect:
+            raise err from None  # the first answer was clear: wrong login
     if not info or not info.get("SerialNo"):
         raise CannotConnect("No serial number")
-    return info
+    return {**info, "_password_is_hash": is_hash}
 
 
 def _credentials_schema(
@@ -260,6 +277,7 @@ class ICSeePTZConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_PORT: data[CONF_PORT],
             CONF_USERNAME: data[CONF_USERNAME],
             CONF_PASSWORD: data[CONF_PASSWORD],
+            CONF_PASSWORD_IS_HASH: info["_password_is_hash"],
             CONF_UNIQUE_ID: serial,
             CONF_MAC: format_mac(mac) if mac else None,
             CONF_CHANNEL_COUNT: info.get("_channels")
@@ -290,14 +308,18 @@ class ICSeePTZConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             data = {**entry.data, **user_input}
             try:
-                await _async_validate(self.hass, data)
+                info = await _async_validate(self.hass, data)
             except AuthFailed:
                 errors["base"] = "invalid_auth"
             except CannotConnect:
                 errors["base"] = "cannot_connect"
             else:
                 return self.async_update_reload_and_abort(
-                    entry, data_updates=user_input
+                    entry,
+                    data_updates={
+                        **user_input,
+                        CONF_PASSWORD_IS_HASH: info["_password_is_hash"],
+                    },
                 )
         return self.async_show_form(
             step_id="reauth_confirm",
@@ -325,7 +347,11 @@ class ICSeePTZConfigFlow(ConfigFlow, domain=DOMAIN):
                 await self.async_set_unique_id(str(info["SerialNo"]))
                 self._abort_if_unique_id_mismatch(reason="wrong_device")
                 return self.async_update_reload_and_abort(
-                    entry, data_updates=user_input
+                    entry,
+                    data_updates={
+                        **user_input,
+                        CONF_PASSWORD_IS_HASH: info["_password_is_hash"],
+                    },
                 )
         return self.async_show_form(
             step_id="reconfigure",
