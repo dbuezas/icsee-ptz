@@ -46,7 +46,11 @@ import aiohttp
 from homeassistant.components.camera import Camera, CameraEntityFeature
 from homeassistant.components.camera.prefs import get_dynamic_camera_stream_settings
 from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS
-from homeassistant.components.stream import Stream, create_stream
+from homeassistant.components.stream import (
+    CONF_USE_WALLCLOCK_AS_TIMESTAMPS,
+    Stream,
+    create_stream,
+)
 from homeassistant.const import CONF_UNIQUE_ID
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
@@ -291,6 +295,10 @@ class ICSeeCamera(ICSeeEntity, Camera):
 
     async def async_create_stream(self) -> Stream | None:
         if not _go2rtc_server(self.hass):
+            # Straight from the camera, whose timestamps step back by a few frames
+            # now and then. Home Assistant drops those frames, which breaks the
+            # picture until the next keyframe: use the arrival time instead
+            self.stream_options[CONF_USE_WALLCLOCK_AS_TIMESTAMPS] = True
             return await super().async_create_stream()
         if not self._create_stream_lock:
             self._create_stream_lock = asyncio.Lock()
