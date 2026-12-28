@@ -55,6 +55,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .const import CONF_CHANNEL_COUNT, DOMAIN
 from .coordinator import ICSeeConfigEntry, ICSeeCoordinator
 from .entity import ICSeeEntity
+from .timestamp_fix import install as install_timestamp_fix
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -137,6 +138,7 @@ async def async_setup_entry(
     entry: ICSeeConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
+    await hass.async_add_executor_job(install_timestamp_fix)
     coordinator = entry.runtime_data.coordinator
     async_add_entities(
         ICSeeCamera(coordinator, stream, subtype, channel)
