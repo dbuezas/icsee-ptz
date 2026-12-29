@@ -127,6 +127,9 @@
       "wifi_signal": {
         "name": "WLAN-Signal"
       },
+      "battery": {
+        "name": "Batterie"
+      },
       "cloud_status": {
         "name": "Cloud: Status",
         "state": {
@@ -233,6 +236,9 @@
     "switch": {
       "motion_detection": {
         "name": "Bewegung: Erkennung"
+      },
+      "pir_detection": {
+        "name": "Bewegung: PIR-Erkennung"
       },
       "human_detection": {
         "name": "Personenerkennung"
@@ -436,6 +442,13 @@
           "intelligent": "Bei Bewegung",
           "atmosphere": "Ambiente",
           "glint": "Musik"
+        }
+      },
+      "night_vision_light": {
+        "name": "Nachtsicht: Licht",
+        "state": {
+          "infrared": "Infrarot (Schwarzweiß)",
+          "white_light": "Weißlicht (Farbe)"
         }
       },
       "white_light_sensitivity": {

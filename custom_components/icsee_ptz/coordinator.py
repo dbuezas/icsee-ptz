@@ -61,6 +61,7 @@ CONFIGS: dict[str, ConfigSpec] = {
     "Camera.ParamEx": ConfigSpec(per_channel=True),
     "Camera.ClearFog": ConfigSpec(per_channel=True),
     "Camera.WhiteLight": ConfigSpec(per_channel=False),
+    "Dev.LP4GLedParameter": ConfigSpec(per_channel=False),  # lights (battery cameras)
     "Simplify.Encode": ConfigSpec(per_channel=True, channel_suffix=False),
     "AVEnc.VideoColor": ConfigSpec(per_channel=True),
     "fVideo.Volume": ConfigSpec(per_channel=True),
@@ -69,6 +70,7 @@ CONFIGS: dict[str, ConfigSpec] = {
     "AVEnc.SmartH264V2": ConfigSpec(per_channel=True),  # H.264+ / H.265X
     "NetWork.OnvifPwdCheckout": ConfigSpec(per_channel=False),
     "Detect.MotionDetect": ConfigSpec(per_channel=True),
+    "Alarm.PIR": ConfigSpec(per_channel=True),  # body heat sensor (battery cameras)
     "Detect.HumanDetection": ConfigSpec(per_channel=True),
     "Detect.BlindDetect": ConfigSpec(per_channel=True),
     "Detect.LossDetect": ConfigSpec(per_channel=True),
@@ -101,6 +103,7 @@ CONFIGS: dict[str, ConfigSpec] = {
     # read only status
     "Users": ConfigSpec(per_channel=False, code=1472),
     "WifiRouteInfo": ConfigSpec(per_channel=False, code=1020, live=True),
+    "Dev.ElectCapacity": ConfigSpec(per_channel=False, live=True),  # battery
     "Status.NatInfo": ConfigSpec(per_channel=False, live=True),  # cloud connection
     "StorageInfo": ConfigSpec(per_channel=False, code=1020, live=True),  # SD card
     "WorkState": ConfigSpec(per_channel=False, code=1020, live=True),  # alarm state

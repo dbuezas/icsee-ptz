@@ -59,6 +59,12 @@ def _storage(field: str) -> Callable[[Any], int]:
     return total
 
 
+def _on_wifi(coordinator: ICSeeCoordinator, signal: Any) -> bool:
+    """Battery cameras send only the signal, without WlanStatus (#107)."""
+    info = coordinator.channel_value("WifiRouteInfo", 0) or {}
+    return bool(info.get("WlanStatus", signal))
+
+
 @dataclass(frozen=True, kw_only=True)
 class ICSeeSensorEntityDescription(
     ICSeeConfigEntityDescription, SensorEntityDescription
@@ -94,9 +100,17 @@ SENSORS: tuple[ICSeeSensorEntityDescription, ...] = (
         path=("SignalLevel",),
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        exists_fn=lambda coordinator, value: bool(
-            (coordinator.channel_value("WifiRouteInfo", 0) or {}).get("WlanStatus")
-        ),
+        exists_fn=_on_wifi,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    ICSeeSensorEntityDescription(
+        key="battery",
+        translation_key="battery",
+        config="Dev.ElectCapacity",
+        path=("percent",),
+        device_class=SensorDeviceClass.BATTERY,
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
     ICSeeSensorEntityDescription(

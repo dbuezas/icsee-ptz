@@ -4,6 +4,9 @@
       "motion_detection": {
         "default": "mdi:motion-sensor"
       },
+      "pir_detection": {
+        "default": "mdi:motion-sensor"
+      },
       "human_detection": {
         "default": "mdi:account-search"
       },
@@ -187,6 +190,9 @@
         "default": "mdi:theme-light-dark"
       },
       "white_light_mode": {
+        "default": "mdi:light-flood-down"
+      },
+      "night_vision_light": {
         "default": "mdi:light-flood-down"
       },
       "white_light_sensitivity": {
