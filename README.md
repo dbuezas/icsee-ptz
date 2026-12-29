@@ -37,6 +37,11 @@ A wrong flash can brick a camera, so read [the add-ons README](fw-addons/README.
 The [Wi-Fi QR page](https://dbuezas.github.io/icsee-ptz/) makes the QR code that iCSee cameras scan to join your Wi-Fi,
 so a camera can be set up without the iCSee app. The QR is made in your browser and nothing is sent anywhere.
 
+## Battery-powered cameras (experimental local wakeup)
+
+For the low-power GK7202V300 cameras discussed in [#107](https://github.com/dbuezas/icsee-ptz/issues/107), see
+[the optional local standby wakeup and alarm receiver reference](battery-wakeup/README.md). Basic mode is local wakeup; advanced mode adds an optional passive alarm-image receiver. No firmware modification is required.
+
 ## Installation
 
 ### Option 1: HACS link
