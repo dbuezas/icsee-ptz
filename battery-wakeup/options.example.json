@@ -1,0 +1,8 @@
+{
+  "cameras": [{"name": "camera_a", "serial": "REPLACE_WITH_16_ASCII_BYTES", "ip": "192.0.2.10"}],
+  "advanced": false,
+  "mirror_isolated": false,
+  "capture_interface": "",
+  "lan_cidr": "192.0.2.0/24",
+  "ha_webhook_url": ""
+}
