@@ -17,6 +17,7 @@ from homeassistant.const import (
     CONF_HOST,
     CONF_PASSWORD,
     CONF_PORT,
+    CONF_UNIQUE_ID,
     CONF_USERNAME,
     EVENT_HOMEASSISTANT_STARTED,
     Platform,
@@ -32,11 +33,18 @@ from homeassistant.helpers import (
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 
-from .const import CONF_PASSWORD_IS_HASH, DEFAULT_PORT, DISCOVERY_INTERVAL, DOMAIN
+from .const import (
+    CONF_LOCAL_WAKEUP,
+    CONF_PASSWORD_IS_HASH,
+    DEFAULT_PORT,
+    DISCOVERY_INTERVAL,
+    DOMAIN,
+)
 from .coordinator import ICSeeConfigEntry, ICSeeCoordinator, ICSeeData
 from .device import AuthFailed, CannotConnect, ICSeeDevice
 from .discovery import async_discover
 from .addon import ADDONS, AddonCoordinator
+from .wakeup import DATA_WAKEUP, WakeupServer
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -115,6 +123,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         func="async_force_frame",
     )
 
+    hass.data[DATA_WAKEUP] = WakeupServer(hass)
+    hass.data[DATA_WAKEUP].async_watch()
+
     async def _discover(*_: object) -> None:
         for camera in await async_discover():
             discovery_flow.async_create_flow(
@@ -138,6 +149,27 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+async def _async_connect(
+    hass: HomeAssistant, entry: ICSeeConfigEntry, device: ICSeeDevice
+) -> None:
+    """Connect. If the camera sleeps and may be woken, wake it first.
+
+    Without this, a camera that sleeps while Home Assistant starts has no entities,
+    so no wake-up button either.
+    """
+    if not entry.options.get(CONF_LOCAL_WAKEUP):
+        await device.async_connect()
+        return
+    server = hass.data[DATA_WAKEUP]
+    await server.async_reconcile()  # listen before the first attempt
+    try:
+        await device.async_connect()
+    except CannotConnect:
+        if not await server.async_wake(entry.data[CONF_UNIQUE_ID], automatic=True):
+            raise
+        await device.async_wait_awake()
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ICSeeConfigEntry) -> bool:
     device = ICSeeDevice(
         entry.data[CONF_HOST],
@@ -147,7 +179,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ICSeeConfigEntry) -> boo
         entry.data.get(CONF_PASSWORD_IS_HASH, False),
     )
     try:
-        await device.async_connect()
+        await _async_connect(hass, entry, device)
     except AuthFailed as err:
         device.close()
         raise ConfigEntryAuthFailed(
@@ -205,9 +237,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ICSeeConfigEntry) -> boo
                 hass.config_entries.flow.async_abort(flow["flow_id"])
             # reconnected, e.g. after the camera restarted: settings are applied now
             ir.async_delete_issue(hass, DOMAIN, f"reboot_required_{entry.entry_id}")
+            if not coordinator.last_update_success:
+                # e.g. awake again: do not wait up to 5 minutes for the next poll
+                hass.async_create_task(coordinator.async_request_refresh())
 
     entry.async_on_unload(device.add_connection_callback(_check_connection))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    hass.data[DATA_WAKEUP].async_setup_done(entry.data[CONF_UNIQUE_ID])
     return True
 
 

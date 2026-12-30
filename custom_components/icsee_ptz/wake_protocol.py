@@ -1,7 +1,7 @@
 """M1 standby protocol observed on two GK7202V300 battery cameras.
 
 This is independent of DVRIP authentication and must only be used on cameras
-whose owner has configured the local server and router.
+whose owner has configured the local server and router. By @renurios (#108).
 """
 
 FRAME_SIZES = {b"M1GQ": 60, b"M1RQ": 84, b"M1HB": 64}

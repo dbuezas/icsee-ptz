@@ -23,6 +23,8 @@ RECONNECT_INTERVAL = 20  # seconds between checks for closed sessions
 AUTH_FAILED_RETS = frozenset({106, 203})
 # Ask for the password only after this many rejected reconnects in a row
 AUTH_FAILED_LIMIT = 3
+WAKE_TIMEOUT = 30  # seconds for a camera to wake up and take the login
+WAKE_RETRY_INTERVAL = 1
 # PTZ commands that start a continuous move (the app sends them with preset 65535)
 MOVE_CMDS = frozenset(
     {
@@ -82,6 +84,7 @@ class ICSeeDevice:
         self.dvrip_alarm: DVRIPCam | None = None
         self.dvrip_ptz: DVRIPCam | None = None  # PTZ on its own link, never waits
         self.connected = False
+        self._closed = False
         self._auth_failures = 0  # rejected reconnects in a row
         self.device_type: str | None = None  # IPC, NVR, ... as the login says
         self._lock = asyncio.Lock()
@@ -233,6 +236,44 @@ class ICSeeDevice:
             except AuthFailed as err:
                 raise CannotConnect(str(err)) from err
 
+    async def async_wait_awake(self) -> None:
+        """Connect to a camera that is waking up.
+
+        Its port answers a few seconds after the wake-up, and the login may still
+        fail for a while after that.
+        """
+        if self.is_connected:
+            try:
+                await self.async_get_system_info()
+                return
+            except (CannotConnect, CommandFailed):
+                # It fell asleep without closing the connections. The command
+                # connection is closed now, the alarm one is just as dead.
+                if self.dvrip_alarm:
+                    self.dvrip_alarm.close()
+                self._set_connected(False)
+        rejected = 0
+        try:
+            async with asyncio.timeout(WAKE_TIMEOUT):
+                while True:
+                    if self._closed:
+                        raise CannotConnect("Unloaded while waking up")
+                    try:
+                        await self.async_connect()
+                        if self._closed:  # unloaded meanwhile: leave nothing open
+                            self.close()
+                            continue
+                        return
+                    except AuthFailed:
+                        rejected += 1
+                        if rejected >= AUTH_FAILED_LIMIT:
+                            raise
+                    except CannotConnect as err:
+                        _LOGGER.debug("%s: not awake yet: %s", self.host, err)
+                    await asyncio.sleep(WAKE_RETRY_INTERVAL)
+        except TimeoutError as err:
+            raise CannotConnect("The camera did not wake up") from err
+
     async def async_run(self) -> None:
         """Restore failed sessions until the entry is unloaded."""
         try:
@@ -266,6 +307,7 @@ class ICSeeDevice:
             self.close()
 
     def close(self) -> None:
+        self._closed = True
         for cam in (self.dvrip, self.dvrip_alarm, self.dvrip_ptz):
             if cam:
                 cam.close()

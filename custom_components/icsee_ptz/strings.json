@@ -86,7 +86,11 @@
           "preset": "Preset",
           "add_ptz_buttons_all_channels": "Add PTZ buttons for all channels",
           "motion_min_ms": "Minimum motion time (ms)",
-          "motion_stick_ms": "Motion stick time (ms)"
+          "motion_stick_ms": "Motion stick time (ms)",
+          "local_wakeup": "Local wake-up (battery cameras)"
+        },
+        "data_description": {
+          "local_wakeup": "Adds a \"Wake up\" button. The router must redirect the camera's TCP port 6612 to Home Assistant, see LOCAL-WAKEUP.md on GitHub."
         }
       }
     }
@@ -218,6 +222,9 @@
       },
       "refresh_settings": {
         "name": "Refresh settings"
+      },
+      "wake_up": {
+        "name": "Wake up"
       }
     },
     "camera": {
@@ -798,6 +805,12 @@
     },
     "invalid_wifi_repeater_value": {
       "message": "The value must have {min} to {max} bytes and no line breaks."
+    },
+    "wakeup_no_standby": {
+      "message": "The camera has no standby connection to Home Assistant. Check that the router redirects its TCP port 6612, and try again in a few minutes."
+    },
+    "wakeup_no_server": {
+      "message": "The local wake-up server is not running. Another program probably uses TCP port 6612, see the log."
     }
   },
   "issues": {

@@ -59,6 +59,8 @@ class FakeDevice:
         self.ignore_writes = False  # simulate firmware that says OK but ignores
         self.set_ret = 100
         self.connect_error: Exception | None = None
+        self.wake_error: Exception | None = None
+        self.woken = 0
         self.writes: list[tuple[str, Any]] = []
         self.no_answer: set[str] = set()  # names the camera never answers
         self.offline = False  # reconnecting fails too
@@ -80,6 +82,12 @@ class FakeDevice:
     async def async_connect(self) -> None:
         if self.connect_error:
             raise self.connect_error
+
+    async def async_wait_awake(self) -> None:
+        self.woken += 1
+        if self.wake_error:
+            raise self.wake_error
+        self.connect_error, self.is_connected = None, True
 
     async def async_check(self) -> dict[str, Any]:
         if self.connect_error:

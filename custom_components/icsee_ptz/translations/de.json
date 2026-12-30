@@ -84,7 +84,11 @@
           "channel": "Kanal",
           "step": "Schritt",
           "preset": "Preset",
-          "add_ptz_buttons_all_channels": "PTZ-Tasten für alle Kanäle hinzufügen"
+          "add_ptz_buttons_all_channels": "PTZ-Tasten für alle Kanäle hinzufügen",
+          "local_wakeup": "Lokales Aufwecken (Akkukameras)"
+        },
+        "data_description": {
+          "local_wakeup": "Fügt eine Taste „Aufwecken“ hinzu. Der Router muss den TCP-Port 6612 der Kamera zu Home Assistant umleiten, siehe LOCAL-WAKEUP.md auf GitHub."
         }
       }
     }
@@ -213,6 +217,9 @@
       },
       "sync_clock": {
         "name": "Uhr: synchronisieren"
+      },
+      "wake_up": {
+        "name": "Aufwecken"
       }
     },
     "camera": {
@@ -793,6 +800,12 @@
     },
     "invalid_wifi_repeater_value": {
       "message": "Der Wert muss {min} bis {max} Bytes lang sein, ohne Zeilenumbrüche."
+    },
+    "wakeup_no_standby": {
+      "message": "Die Kamera hat keine Standby-Verbindung zu Home Assistant. Prüfe, ob der Router ihren TCP-Port 6612 umleitet, und versuche es in ein paar Minuten erneut."
+    },
+    "wakeup_no_server": {
+      "message": "Der Server für das lokale Aufwecken läuft nicht. Wahrscheinlich nutzt ein anderes Programm den TCP-Port 6612, siehe Protokoll."
     }
   },
   "issues": {

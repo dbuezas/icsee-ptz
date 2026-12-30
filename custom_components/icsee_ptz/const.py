@@ -18,6 +18,9 @@ CONF_MOTION_STICK_MS = "motion_stick_ms"
 DEFAULT_MOTION_MIN_MS = 150
 DEFAULT_MOTION_STICK_MS = 0
 
+# Wake the (battery) camera from Home Assistant; needs a redirect in the router
+CONF_LOCAL_WAKEUP = "local_wakeup"
+
 DEFAULT_PORT = 34567
 DEFAULT_USERNAME = "admin"
 

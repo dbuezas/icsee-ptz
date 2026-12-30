@@ -37,10 +37,10 @@ A wrong flash can brick a camera, so read [the add-ons README](fw-addons/README.
 The [Wi-Fi QR page](https://dbuezas.github.io/icsee-ptz/) makes the QR code that iCSee cameras scan to join your Wi-Fi,
 so a camera can be set up without the iCSee app. The QR is made in your browser and nothing is sent anywhere.
 
-## Battery-powered cameras (experimental local wakeup)
+## Waking battery cameras
 
-For the low-power GK7202V300 cameras discussed in [#107](https://github.com/dbuezas/icsee-ptz/issues/107), see
-[the optional local standby wakeup and alarm receiver reference](battery-wakeup/README.md). Basic mode is local wakeup; advanced mode adds an optional passive alarm-image receiver. No firmware modification is required.
+Battery cameras sleep most of the time. With a redirect in your router, Home Assistant can wake them without the cloud:
+see [Local wake-up](LOCAL-WAKEUP.md).
 
 ## Installation
 
@@ -76,7 +76,8 @@ The port is usually 34567. Only change it if your camera uses a different one (e
 <img width="350" alt="image" src="https://github.com/dbuezas/icsee-ptz/assets/777196/1853de8a-85c1-4578-8932-11a0923d4dd8">
 
 The options set the default PTZ step (speed), preset and channel, whether PTZ buttons are made for every channel,
-and the motion alarm filter (see *Motion alarm* in [Entities](#entities)).
+the motion alarm filter (see *Motion alarm* in [Entities](#entities)), and the
+[local wake-up](LOCAL-WAKEUP.md) of battery cameras.
 
 ## Usage
 
@@ -279,6 +280,7 @@ Entities only appear if the camera supports them.
 | Privacy mode | switch | Blacks out the video. |
 | Sleep schedule | switch | The camera's own sleep schedule (set times in the app). |
 | Restart / Clock synchronize | button | Restart the camera / set its clock to the Home Assistant time. |
+| Wake up | button | Battery cameras: wake the camera and connect to it. Only with the *Local wake-up* option, which needs a [redirect in your router](LOCAL-WAKEUP.md). |
 | Refresh settings | button | Read every setting from the camera once (most settings are not polled). |
 | Restart automatically / Restart automatically hour | select/number | Weekly or daily restart of the camera. |
 | Restart when network is lost | switch | The camera restarts itself when the network is gone for a while. |
