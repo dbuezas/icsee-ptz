@@ -819,6 +819,10 @@ async def test_multi_lens_camera_uses_dvrip_when_go2rtc_can(
     assert await lens.stream_source() == (
         "dvrip://admin:secret@192.0.2.10:34567?channel=2&subtype=0"
     )
+    # go2rtc would hash a hash again: back to RTSP
+    mock_device.password_is_hash = True
+    assert (await lens.stream_source()).startswith("rtsp://")
+    mock_device.password_is_hash = False
     # The RTSP server is not needed for DVRIP
     assert not ir.async_get(hass).async_get_issue(
         "icsee_ptz", f"rtsp_disabled_{entry.entry_id}"

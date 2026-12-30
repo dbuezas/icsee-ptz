@@ -32,7 +32,7 @@ from homeassistant.helpers import (
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DEFAULT_PORT, DISCOVERY_INTERVAL, DOMAIN
+from .const import CONF_PASSWORD_IS_HASH, DEFAULT_PORT, DISCOVERY_INTERVAL, DOMAIN
 from .coordinator import ICSeeConfigEntry, ICSeeCoordinator, ICSeeData
 from .device import AuthFailed, CannotConnect, ICSeeDevice
 from .discovery import async_discover
@@ -144,6 +144,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ICSeeConfigEntry) -> boo
         entry.data.get(CONF_PORT, DEFAULT_PORT),
         entry.data[CONF_USERNAME],
         entry.data[CONF_PASSWORD],
+        entry.data.get(CONF_PASSWORD_IS_HASH, False),
     )
     try:
         await device.async_connect()
@@ -172,7 +173,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ICSeeConfigEntry) -> boo
     if entry.data[CONF_USERNAME] == "admin":
         candidates = [
             AddonCoordinator(
-                hass, entry, entry.data[CONF_HOST], entry.data[CONF_PASSWORD], name
+                hass, entry, entry.data[CONF_HOST], device.password_hash, name
             )
             for name in ADDONS
         ]

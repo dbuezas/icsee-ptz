@@ -51,6 +51,7 @@ class FakeDevice:
         self.configs: dict[str, Any] = data["configs"]
         self.host, self.port = ENTRY_DATA["host"], ENTRY_DATA["port"]
         self.username, self.password = ENTRY_DATA["username"], ENTRY_DATA["password"]
+        self.password_is_hash, self.password_hash = False, "hash"
         self.is_connected = True
         self.device_type: str | None = None
         self.connected = True

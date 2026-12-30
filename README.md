@@ -61,6 +61,8 @@ so a camera can be set up without the iCSee app. The QR is made in your browser 
 Cameras on your network are found automatically and show up under
 `Settings -> Devices & services -> Discovered`. You can also add one by hand.
 You only need the camera password (the one set in the ICSee/XMEye app).
+The 8-character hash of the password, which some cameras show in their ONVIF stream address, works too, together with
+the username next to it. Such a login can't play DVRIP through go2rtc, only RTSP.
 
 The port is usually 34567. Only change it if your camera uses a different one (e.g. behind port forwarding).
 
