@@ -49,7 +49,8 @@ load-time errors.
 
 DVRIP (port 34567) is TCP: a 20-byte header (`0xFF`, version, session id, sequence number, message id, body length;
 `struct` format `BB2xII2xHI`) and a JSON body ending in `\n\0`. The login sends the Sofia hash of the password
-(`sofia_hash`: MD5, then one of 62 characters per pair of bytes, 8 in all), not the password. The camera answers `Ret` codes:
+(`sofia_hash`: MD5, then one of 62 characters per pair of bytes, 8 in all), not the password. If the user enters that
+hash instead of the password, the config flow notices it and stores `password_is_hash`. The camera answers `Ret` codes:
 100 OK, 603 saved but applies after a reboot (`RET_NEEDS_REBOOT`), 103 / 607 not supported, 106 / 203 wrong login.
 
 Every config option and command, what each one really does (from the firmware, not the names), and a security

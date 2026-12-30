@@ -8,6 +8,7 @@ import struct
 import pytest
 
 from custom_components.icsee_ptz import device as device_module
+from custom_components.icsee_ptz.asyncio_dvrip import DVRIPCam
 from custom_components.icsee_ptz.device import CannotConnect, ICSeeDevice
 
 HEADER = struct.Struct("<BB2xII2xHI")
@@ -22,6 +23,7 @@ class Peer:
     def __init__(self):
         self.drop_code = None
         self.logins = 0
+        self.passwords = []  # as sent in each login
         self.alarm = None
         self.ack_alarm = True
         self.heartbeats = asyncio.Queue()
@@ -35,12 +37,13 @@ class Peer:
                 _, _, _, sequence, code, length = HEADER.unpack(
                     await reader.readexactly(20)
                 )
-                await reader.readexactly(length)
+                body = await reader.readexactly(length)
                 if code == self.drop_code:
                     continue
                 reply = {"Ret": 100}
                 if code == 1000:
                     self.logins += 1
+                    self.passwords.append(json.loads(body[:-2])["PassWord"])
                     session = self.logins
                     reply.update(SessionID=f"0x{session:08X}", AliveInterval=0.04)
                 elif code == 1500:
@@ -167,3 +170,21 @@ async def test_peer_closes_alarm_while_idle(sessions):
     assert camera.dvrip is command
     assert camera.dvrip_alarm is not old_alarm
     assert peer.logins == 3
+
+
+@pytest.mark.parametrize(("is_hash", "sent"), [(True, "aB3dE6gH"), (False, None)])
+async def test_password_hash_is_sent_as_it_is(socket_enabled, is_hash, sent):
+    peer = Peer()
+    server = await asyncio.start_server(peer.serve, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    camera = ICSeeDevice("127.0.0.1", port, "test", "aB3dE6gH", is_hash)
+    try:
+        await camera.async_connect()
+        sent = sent or DVRIPCam.sofia_hash(None, "aB3dE6gH")
+        assert peer.passwords == [sent, sent]  # commands and alarms, one login each
+    finally:
+        camera.close()
+        server.close()
+        for writer in list(peer.writers):
+            writer.close()
+        await server.wait_closed()

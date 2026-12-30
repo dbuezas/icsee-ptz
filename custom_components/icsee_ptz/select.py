@@ -208,6 +208,15 @@ SELECTS: tuple[ICSeeSelectEntityDescription, ...] = (
         ability=OTHER + "SupportCameraWhiteLight",
     ),
     ICSeeSelectEntityDescription(
+        # battery cameras; the values were found by trying them (#107)
+        key="night_vision_light",
+        translation_key="night_vision_light",
+        config="Dev.LP4GLedParameter",
+        path=("Type",),
+        value_map={1: "infrared", 2: "white_light"},
+        ability=OTHER + "LP4GSupportDoubleLightSwitch",
+    ),
+    ICSeeSelectEntityDescription(
         key="white_light_sensitivity",
         translation_key="white_light_sensitivity",
         config="Camera.WhiteLight",

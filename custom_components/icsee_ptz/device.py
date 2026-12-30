@@ -65,11 +65,19 @@ class AuthFailed(Exception):
 class ICSeeDevice:
     """Keeps a command connection and an alarm connection alive."""
 
-    def __init__(self, host: str, port: int, username: str, password: str) -> None:
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        username: str,
+        password: str,
+        password_is_hash: bool = False,
+    ) -> None:
         self.host = host
         self.port = port
         self.username = username
         self.password = password
+        self.password_is_hash = password_is_hash
         self.dvrip: DVRIPCam | None = None
         self.dvrip_alarm: DVRIPCam | None = None
         self.dvrip_ptz: DVRIPCam | None = None  # PTZ on its own link, never waits
@@ -84,9 +92,16 @@ class ICSeeDevice:
         self._alarm_callbacks: list[Callable[[dict[str, Any]], None]] = []
         self._connection_callbacks: list[Callable[[], None]] = []
 
+    @property
+    def password_hash(self) -> str:
+        """What the camera compares at login."""
+        if self.password_is_hash:
+            return self.password
+        return DVRIPCam.sofia_hash(None, self.password)
+
     def _new_cam(self) -> DVRIPCam:
         return DVRIPCam(
-            self.host, port=self.port, user=self.username, password=self.password
+            self.host, port=self.port, user=self.username, hash_pass=self.password_hash
         )
 
     @property

@@ -74,6 +74,14 @@ def _param_ex(key: str, field: str | tuple[str, ...], **kwargs: Any):
 
 SWITCHES: tuple[ICSeeSwitchEntityDescription, ...] = (
     _alarm("MotionDetect", "Detect.MotionDetect", "MotionDetect", "motion_detection"),
+    ICSeeSwitchEntityDescription(
+        key="pir_detection",
+        translation_key="pir_detection",
+        config="Alarm.PIR",
+        path=("Enable",),
+        ability="SystemFunction.OtherFunction.SupportPirAlarm",
+        entity_category=EntityCategory.CONFIG,
+    ),
     # "HumanDection" (sic) is how the camera spells the ability
     _alarm(
         "HumanDetection", "Detect.HumanDetection", "HumanDection", "human_detection"

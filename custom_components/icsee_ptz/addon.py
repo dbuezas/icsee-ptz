@@ -26,7 +26,6 @@ from homeassistant.helpers.update_coordinator import (
     UpdateFailed,
 )
 
-from .asyncio_dvrip import DVRIPCam
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -73,7 +72,7 @@ class AddonCoordinator(DataUpdateCoordinator[dict[str, str]]):
     """Polls the config of one add-on of one camera."""
 
     def __init__(
-        self, hass: HomeAssistant, entry, host: str, password: str, addon: str
+        self, hass: HomeAssistant, entry, host: str, password_hash: str, addon: str
     ) -> None:
         super().__init__(
             hass,
@@ -84,8 +83,7 @@ class AddonCoordinator(DataUpdateCoordinator[dict[str, str]]):
         )
         self.addon = addon
         self._url = f"http://{host}:{HTTP_PORT}/addon/{addon}"
-        hashed = DVRIPCam.sofia_hash(None, password)
-        self._auth = aiohttp.BasicAuth("admin", hashed)
+        self._auth = aiohttp.BasicAuth("admin", password_hash)
 
     async def _request(self, method: str, body: str | None = None) -> tuple[int, str]:
         session = async_get_clientsession(self.hass)

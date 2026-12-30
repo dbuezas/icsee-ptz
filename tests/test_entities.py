@@ -72,6 +72,61 @@ async def test_entities_created(hass: HomeAssistant, setup_integration) -> None:
     assert not any(e.startswith("siren.") for e in states)
 
 
+async def test_battery_camera(hass: HomeAssistant, mock_device, config_entry) -> None:
+    """Values as sent by a G4-EA_GK7202V300_S38 (#107)."""
+    mock_device.abilities["SystemFunction"]["OtherFunction"].update(
+        SupportPirAlarm=True,
+        SupportPirSensitive=True,
+        LP4GSupportDoubleLightSwitch=True,
+    )
+    mock_device.configs |= {
+        "Alarm.PIR": [{"Enable": False, "Level": 3, "PirSensitive": 5}],
+        "Dev.LP4GLedParameter": {"Brightness": 0, "Type": 1},
+        "Dev.ElectCapacity": {"electable": 0, "level": 96, "percent": 96},
+        "WifiRouteInfo": {"SignalLevel": 67},
+    }
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    for entity_id, state in {
+        "sensor.garten_battery": "96",
+        "sensor.garten_wifi_signal": "67",
+        "switch.garten_motion_pir_detection": "off",
+        "number.garten_motion_pir_sensitivity": "5.0",
+        "select.garten_night_vision_light": "infrared",
+    }.items():
+        assert hass.states.get(entity_id).state == state, entity_id
+
+    for domain, service, name, data in [
+        ("switch", "turn_on", "motion_pir_detection", {}),
+        ("number", "set_value", "motion_pir_sensitivity", {"value": 2}),
+        ("select", "select_option", "night_vision_light", {"option": "white_light"}),
+    ]:
+        await hass.services.async_call(
+            domain,
+            service,
+            {"entity_id": f"{domain}.garten_{name}", **data},
+            blocking=True,
+        )
+    # only the changed fields differ, and Detect.MotionDetect is left alone
+    assert mock_device.writes == [
+        ("Alarm.PIR.[0]", {"Enable": True, "Level": 3, "PirSensitive": 5}),
+        ("Alarm.PIR.[0]", {"Enable": True, "Level": 3, "PirSensitive": 2}),
+        ("Dev.LP4GLedParameter", {"Brightness": 0, "Type": 2}),
+    ]
+
+
+async def test_no_battery_entities_on_wired_camera(
+    hass: HomeAssistant, setup_integration
+) -> None:
+    for entity_id in (
+        "sensor.garten_battery",
+        "switch.garten_motion_pir_detection",
+        "select.garten_night_vision_light",
+    ):
+        assert hass.states.get(entity_id) is None
+
+
 async def test_day_night_select(
     hass: HomeAssistant, setup_integration, mock_device
 ) -> None:
@@ -764,6 +819,10 @@ async def test_multi_lens_camera_uses_dvrip_when_go2rtc_can(
     assert await lens.stream_source() == (
         "dvrip://admin:secret@192.0.2.10:34567?channel=2&subtype=0"
     )
+    # go2rtc would hash a hash again: back to RTSP
+    mock_device.password_is_hash = True
+    assert (await lens.stream_source()).startswith("rtsp://")
+    mock_device.password_is_hash = False
     # The RTSP server is not needed for DVRIP
     assert not ir.async_get(hass).async_get_issue(
         "icsee_ptz", f"rtsp_disabled_{entry.entry_id}"

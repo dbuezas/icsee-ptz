@@ -80,7 +80,9 @@ def _multi_lens(coordinator: ICSeeCoordinator) -> bool:
     )
 
 
-def _plays_dvrip(hass: HomeAssistant) -> bool:
+def _plays_dvrip(hass: HomeAssistant, coordinator: ICSeeCoordinator) -> bool:
+    if coordinator.device.password_is_hash:
+        return False  # go2rtc would hash it again, and the camera refuses that
     # Asks the same players (go2rtc) that Home Assistant then picks for the camera
     return any(
         provider.async_is_supported("dvrip://")
@@ -126,7 +128,7 @@ def _uses_dvrip(hass: HomeAssistant, coordinator: ICSeeCoordinator) -> bool:
     if rtsp is None:
         return True  # no RTSP server at all
     if not rtsp.get("IsServer") or _multi_lens(coordinator):
-        return _plays_dvrip(hass)  # RTSP is off or shows the wrong lens
+        return _plays_dvrip(hass, coordinator)  # RTSP is off or shows the wrong lens
     return False
 
 
@@ -154,7 +156,7 @@ async def async_setup_entry(
         return {
             "rtsp_disabled": not dvrip and not rtsp.get("IsServer"),
             "multi_lens_needs_go2rtc": _multi_lens(coordinator) and not dvrip,
-            "no_rtsp_needs_go2rtc": no_rtsp and not _plays_dvrip(hass),
+            "no_rtsp_needs_go2rtc": no_rtsp and not _plays_dvrip(hass, coordinator),
         }
 
     @callback

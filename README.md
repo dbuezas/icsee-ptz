@@ -61,6 +61,8 @@ so a camera can be set up without the iCSee app. The QR is made in your browser 
 Cameras on your network are found automatically and show up under
 `Settings -> Devices & services -> Discovered`. You can also add one by hand.
 You only need the camera password (the one set in the ICSee/XMEye app).
+The 8-character hash of the password, which some cameras show in their ONVIF stream address, works too, together with
+the username next to it. Such a login can't play DVRIP through go2rtc, only RTSP.
 
 The port is usually 34567. Only change it if your camera uses a different one (e.g. behind port forwarding).
 
@@ -201,6 +203,7 @@ Entities only appear if the camera supports them.
 | Day/night mode | select | When the camera uses infrared (IR). **Auto**: IR at night. **Always color**: IR never turns on (dark at night). **Always black & white**: IR always on. Cameras with a white light also offer *White light on motion*, *Auto, full color with white light* and *Auto, infrared light*; on these, *Starlight infrared* replaces *Auto* and does not turn on the IR light. |
 | White light | switch | Turn the white light on / off by hand (sets the white light mode to *Always on* / *Off*). |
 | White light (manual) | switch | The camera's one-key white light switch (`OneKeyOpenWL`). |
+| Night vision light | select | Battery cameras: infrared (black & white) or white light (color) at night. Set *Day/night mode* to *Auto*, otherwise it may have no effect. The picture takes 10-15 seconds to change. |
 | White light mode | select | *Off*, *Always on*, *Auto* (at night), *Schedule*, *On motion*. On IR + white light cameras this is also the night vision mode: *Auto* = full color, *Off* = infrared. |
 | White light brightness / White light motion duration / White light motion sensitivity | number/select | Brightness, and how long and how easily the light turns on in *On motion* mode. |
 | Day/night switch sensitivity | number | 0-10. How early the camera switches to night mode. |
@@ -259,7 +262,7 @@ Entities only appear if the camera supports them.
 | Motion warning light / Motion warning light duration | switch/number | Turn on the camera's light when it detects motion, and for how long. |
 | Motion recording duration | number | How long the camera records after motion (needs an SD card). |
 | Motion alarm hold time | number | How long an alarm stays active after the last motion. |
-| Motion PIR sensitivity | number | For cameras with a PIR (body heat) sensor. |
+| Motion PIR detection / Motion PIR sensitivity | switch/number | For cameras with a PIR (body heat) sensor. The switch is for battery cameras. |
 | SD card recording / SD card pre-recording / SD card file length | select/number | Record always, by the schedule set in the app, or never; seconds kept from before an event; minutes per video file. |
 | **Audio** | | |
 | Speaker | media_player | Play text-to-speech, sounds or internet radio (also .m3u / .pls playlists) on the camera speaker. |
@@ -279,6 +282,7 @@ Entities only appear if the camera supports them.
 | Clock daylight saving time | switch | The camera changes its clock by one hour. Turning it on uses the dates of the Home Assistant time zone. |
 | Restarts (abnormal) | sensor | How often the camera restarted because its video stopped. |
 | Restarts (network loss) | sensor | How often the camera restarted because the network was lost. |
+| Battery | sensor | Charge of battery cameras, in percent. |
 | WiFi signal / SD card size / SD card free | sensor | WiFi strength; SD card sensors only appear when a card is inserted. |
 | **Firmware add-ons** | | |
 | Wi-Fi repeater / Wi-Fi repeater name / Wi-Fi repeater password | switch/text | On / off, network name and WPA2 password of the [Wi-Fi repeater add-on](fw-addons/shared/wifi-repeater/README.md). The password's state is a mask (`********`), never the password. |

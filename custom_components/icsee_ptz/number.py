@@ -105,6 +105,21 @@ def _encode(stream: str, prefix: str) -> tuple[ICSeeNumberEntityDescription, ...
     )
 
 
+def _pir_sensitivity(config: str, **kwargs: Any):
+    return ICSeeNumberEntityDescription(
+        key="pir_sensitivity",
+        translation_key="pir_sensitivity",
+        config=config,
+        path=("PirSensitive",),
+        native_min_value=1,
+        native_max_value=5,
+        native_step=1,
+        ability=OTHER + "SupportPirSensitive",
+        entity_category=EntityCategory.CONFIG,
+        **kwargs,
+    )
+
+
 def _event_seconds(
     key: str, field: str, low: int, high: int, **kwargs: Any
 ) -> ICSeeNumberEntityDescription:
@@ -306,16 +321,11 @@ NUMBERS: tuple[ICSeeNumberEntityDescription, ...] = (
     ),
     # not used by the official apps; meaning and range inferred
     _event_seconds("motion_alarm_hold", "EventLatch", 0, 300),
-    ICSeeNumberEntityDescription(
-        key="pir_sensitivity",
-        translation_key="pir_sensitivity",
-        config="Detect.MotionDetect",
-        path=("PirSensitive",),
-        native_min_value=1,
-        native_max_value=5,
-        native_step=1,
-        ability=OTHER + "SupportPirSensitive",
-        entity_category=EntityCategory.CONFIG,
+    # Battery cameras have the PIR sensor in its own config (#107)
+    _pir_sensitivity("Alarm.PIR"),
+    _pir_sensitivity(
+        "Detect.MotionDetect",
+        exists_fn=lambda c, _v: c.channel_value("Alarm.PIR", 0) is None,
     ),
     # The image tuning below is not used by the official apps; the meanings and
     # ranges are inferred from the field names. Out-of-range values are
