@@ -996,6 +996,8 @@ async def test_built_in_go2rtc_plays_the_camera_directly(
     ):
         stream = await camera.async_create_stream()
     assert stream.source == source
+    # The camera's own timestamps step back, and Home Assistant drops those frames
+    assert camera.stream_options == {"use_wallclock_as_timestamps": True}
     assert not go2rtc.puts
 
 
