@@ -201,7 +201,7 @@ Entities only appear if the camera supports them.
 | Day/night mode | select | When the camera uses infrared (IR). **Auto**: IR at night. **Always color**: IR never turns on (dark at night). **Always black & white**: IR always on. Cameras with a white light also offer *White light on motion*, *Auto, full color with white light* and *Auto, infrared light*; on these, *Starlight infrared* replaces *Auto* and does not turn on the IR light. |
 | White light | switch | Turn the white light on / off by hand (sets the white light mode to *Always on* / *Off*). |
 | White light (manual) | switch | The camera's one-key white light switch (`OneKeyOpenWL`). |
-| Night vision light | select | Battery cameras: infrared (black & white) or white light (color) at night. |
+| Night vision light | select | Battery cameras: infrared (black & white) or white light (color) at night. Set *Day/night mode* to *Auto*, otherwise it may have no effect. The picture takes 10-15 seconds to change. |
 | White light mode | select | *Off*, *Always on*, *Auto* (at night), *Schedule*, *On motion*. On IR + white light cameras this is also the night vision mode: *Auto* = full color, *Off* = infrared. |
 | White light brightness / White light motion duration / White light motion sensitivity | number/select | Brightness, and how long and how easily the light turns on in *On motion* mode. |
 | Day/night switch sensitivity | number | 0-10. How early the camera switches to night mode. |
