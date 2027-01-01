@@ -11,6 +11,10 @@ cameras may use a different protocol.
 **The iCSee app can no longer wake the camera** while the redirect is on, and shows it as offline when you are away from
 home. It works again while the camera is awake, or after you remove the redirect.
 
+If you need both, @renurios has a separate experimental server that also forwards the connection to the iCSee cloud:
+[icsee-hybrid-wakeup](https://github.com/renurios/icsee-hybrid-wakeup). Use it instead of the *Local wake-up* option, not
+together with it. It is not part of this integration, so please ask about it there.
+
 ## Setup
 
 1. Give the camera and Home Assistant fixed IP addresses in your router.
