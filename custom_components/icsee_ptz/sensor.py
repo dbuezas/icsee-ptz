@@ -73,6 +73,8 @@ class ICSeeSensorEntityDescription(
 
     value_fn: Callable[[Any], Any] = lambda value: value
     attrs_fn: Callable[[Any], dict[str, Any]] | None = None
+    # Battery cameras: keep the last value while the camera sleeps (#107)
+    keep_asleep: bool = False
 
 
 SENSORS: tuple[ICSeeSensorEntityDescription, ...] = (
@@ -101,6 +103,7 @@ SENSORS: tuple[ICSeeSensorEntityDescription, ...] = (
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         exists_fn=_on_wifi,
+        keep_asleep=True,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
     ICSeeSensorEntityDescription(
@@ -108,6 +111,7 @@ SENSORS: tuple[ICSeeSensorEntityDescription, ...] = (
         translation_key="battery",
         config="Dev.ElectCapacity",
         path=("percent",),
+        keep_asleep=True,
         device_class=SensorDeviceClass.BATTERY,
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
@@ -208,7 +212,17 @@ async def async_setup_entry(
 class ICSeeSensor(ICSeeConfigEntity, SensorEntity):
     entity_description: ICSeeSensorEntityDescription
     # user names are shown, but not stored in the history database
-    _unrecorded_attributes = frozenset({"users"})
+    _unrecorded_attributes = frozenset({"users", "last_read"})
+
+    @property
+    def _keeps_value(self) -> bool:
+        return self.entity_description.keep_asleep and self.coordinator.has_battery
+
+    @property
+    def available(self) -> bool:
+        if self._keeps_value:
+            return self.config_value is not None
+        return super().available
 
     @property
     def native_value(self) -> Any:
@@ -217,6 +231,12 @@ class ICSeeSensor(ICSeeConfigEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
+        if self._keeps_value:
+            return {
+                "last_read": self.coordinator.read_at.get(
+                    self.entity_description.config
+                )
+            }
         value = self.config_value
         if value is None or not self.entity_description.attrs_fn:
             return None

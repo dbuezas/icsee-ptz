@@ -129,10 +129,20 @@
         "name": "Angemeldet als"
       },
       "wifi_signal": {
-        "name": "WLAN-Signal"
+        "name": "WLAN-Signal",
+        "state_attributes": {
+          "last_read": {
+            "name": "Zuletzt gelesen"
+          }
+        }
       },
       "battery": {
-        "name": "Batterie"
+        "name": "Batterie",
+        "state_attributes": {
+          "last_read": {
+            "name": "Zuletzt gelesen"
+          }
+        }
       },
       "cloud_status": {
         "name": "Cloud: Status",

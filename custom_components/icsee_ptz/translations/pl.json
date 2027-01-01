@@ -131,10 +131,20 @@
         "name": "Zalogowano jako"
       },
       "wifi_signal": {
-        "name": "Sygnał Wi-Fi"
+        "name": "Sygnał Wi-Fi",
+        "state_attributes": {
+          "last_read": {
+            "name": "Ostatni odczyt"
+          }
+        }
       },
       "battery": {
-        "name": "Bateria"
+        "name": "Bateria",
+        "state_attributes": {
+          "last_read": {
+            "name": "Ostatni odczyt"
+          }
+        }
       },
       "cloud_status": {
         "name": "Status chmury",
