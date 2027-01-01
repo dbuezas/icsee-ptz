@@ -289,7 +289,7 @@ Entities only appear if the camera supports them.
 | Clock daylight saving time | switch | The camera changes its clock by one hour. Turning it on uses the dates of the Home Assistant time zone. |
 | Restarts (abnormal) | sensor | How often the camera restarted because its video stopped. |
 | Restarts (network loss) | sensor | How often the camera restarted because the network was lost. |
-| Battery | sensor | Charge of battery cameras, in percent. |
+| Battery | sensor | Charge of battery cameras, in percent. While the camera sleeps, this and *WiFi signal* keep their last value, and the `last_read` attribute says when it was read. |
 | WiFi signal / SD card size / SD card free | sensor | WiFi strength; SD card sensors only appear when a card is inserted. |
 | **Firmware add-ons** | | |
 | Wi-Fi repeater / Wi-Fi repeater name / Wi-Fi repeater password | switch/text | On / off, network name and WPA2 password of the [Wi-Fi repeater add-on](fw-addons/shared/wifi-repeater/README.md). The password's state is a mask (`********`), never the password. |

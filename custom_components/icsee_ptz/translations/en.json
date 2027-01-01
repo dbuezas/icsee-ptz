@@ -131,10 +131,20 @@
         "name": "Logged in as"
       },
       "wifi_signal": {
-        "name": "WiFi signal"
+        "name": "WiFi signal",
+        "state_attributes": {
+          "last_read": {
+            "name": "Last read"
+          }
+        }
       },
       "battery": {
-        "name": "Battery"
+        "name": "Battery",
+        "state_attributes": {
+          "last_read": {
+            "name": "Last read"
+          }
+        }
       },
       "cloud_status": {
         "name": "Cloud status",

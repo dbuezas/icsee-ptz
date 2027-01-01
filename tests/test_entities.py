@@ -116,6 +116,54 @@ async def test_battery_camera(hass: HomeAssistant, mock_device, config_entry) ->
     ]
 
 
+async def test_battery_camera_asleep(
+    hass: HomeAssistant, mock_device, config_entry, freezer
+) -> None:
+    """Battery and WiFi keep the last value (#107), the settings do not."""
+    mock_device.configs |= {
+        "Dev.ElectCapacity": {"electable": 0, "level": 96, "percent": 96},
+        "WifiRouteInfo": {"SignalLevel": 67},
+    }
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = config_entry.runtime_data.coordinator
+    kept = {"sensor.garten_battery": "96", "sensor.garten_wifi_signal": "67"}
+    first_read = {e: hass.states.get(e).attributes["last_read"] for e in kept}
+
+    mock_device.is_connected = False
+    mock_device.offline = True
+    freezer.tick(timedelta(hours=1))
+    await coordinator.async_refresh()
+    assert not coordinator.last_update_success
+    for entity_id, value in kept.items():
+        state = hass.states.get(entity_id)
+        assert state.state == value, entity_id
+        assert state.attributes["last_read"] == first_read[entity_id]
+    for entity_id in ("sensor.garten_users", "switch.garten_rtsp_server"):
+        assert hass.states.get(entity_id).state == "unavailable", entity_id
+
+    mock_device.is_connected = True
+    mock_device.offline = False
+    mock_device.configs["Dev.ElectCapacity"]["percent"] = 90
+    await coordinator.async_refresh()
+    state = hass.states.get("sensor.garten_battery")
+    assert state.state == "90"
+    assert state.attributes["last_read"] == dt_util.utcnow()
+    assert hass.states.get("sensor.garten_users").state == "1"
+
+
+async def test_wired_camera_offline(
+    hass: HomeAssistant, setup_integration, mock_device
+) -> None:
+    """Without a battery, offline is a problem and must show."""
+    assert "last_read" not in hass.states.get("sensor.garten_wifi_signal").attributes
+    mock_device.is_connected = False
+    mock_device.offline = True
+    await setup_integration.runtime_data.coordinator.async_refresh()
+    assert hass.states.get("sensor.garten_wifi_signal").state == "unavailable"
+
+
 async def test_no_battery_entities_on_wired_camera(
     hass: HomeAssistant, setup_integration
 ) -> None:

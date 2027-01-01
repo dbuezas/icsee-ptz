@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 import copy
 from dataclasses import dataclass, field
+from datetime import datetime
 import functools
 import logging
 from typing import Any
@@ -14,6 +15,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, RET_NEEDS_REBOOT, SCAN_INTERVAL
 from .device import (
@@ -150,6 +152,7 @@ class ICSeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.abilities: dict[str, Any] = {}
         self.system_info: dict[str, Any] = {}
         self.supported: set[str] | None = None  # None until the first refresh
+        self.read_at: dict[str, datetime] = {}  # when each value in data was read
         self._force_full = False  # set by the Refresh button to re-read everything
         self._retry: dict[str, int] = (
             {}
@@ -197,6 +200,7 @@ class ICSeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         rediscover = first or self._force_full  # startup or the Refresh button
         self._force_full = False
         supported = set(self.supported or ())
+        read_at = dict(self.read_at)
         if rediscover:
             names = list(CONFIGS)  # try every config
         else:
@@ -212,6 +216,7 @@ class ICSeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     read = functools.partial(self.device.async_get_value, code=code)
                 try:
                     data[name] = await self._read_retry(name, read)
+                    read_at[name] = dt_util.utcnow()
                     supported.add(name)
                     self._retry.pop(name, None)
                 except ConfigNotSupported:
@@ -234,6 +239,7 @@ class ICSeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 translation_domain=DOMAIN, translation_key="cannot_connect"
             ) from err
         self.supported = supported
+        self.read_at = read_at
         return data
 
     async def async_refresh_all(self) -> None:
@@ -251,6 +257,12 @@ class ICSeeCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return False
             value = value[key]
         return bool(value) and value not in ("0x00000000", "0")
+
+    @property
+    def has_battery(self) -> bool:
+        """Battery cameras sleep most of the time, so being offline is normal."""
+        battery = self.channel_value("Dev.ElectCapacity", 0)
+        return isinstance(battery, dict) and battery.get("percent") is not None
 
     def channel_value(self, config: str, channel: int) -> Any:
         """The part of a config that belongs to one channel."""

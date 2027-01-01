@@ -129,10 +129,20 @@
         "name": "Sesión iniciada como"
       },
       "wifi_signal": {
-        "name": "Señal WiFi"
+        "name": "Señal WiFi",
+        "state_attributes": {
+          "last_read": {
+            "name": "Última lectura"
+          }
+        }
       },
       "battery": {
-        "name": "Batería"
+        "name": "Batería",
+        "state_attributes": {
+          "last_read": {
+            "name": "Última lectura"
+          }
+        }
       },
       "cloud_status": {
         "name": "Nube: estado",
