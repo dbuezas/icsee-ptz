@@ -32,6 +32,7 @@ load-time errors.
 | `__init__.py` | Entry setup: connects the device, first refresh, probes the add-ons, the actions (`move`, `synchronize_clock`, `force_frame`) |
 | `asyncio_dvrip.py` | DVRIP client (`DVRIPCam`): packets, login, Sofia hash, encrypted transport, configs, users, PTZ, media |
 | `device.py` | `ICSeeDevice`: keeps a command, an alarm and a PTZ connection alive; reconnects; login errors |
+| `wakeup.py`, `wake_protocol.py` | Server on TCP 6612 that wakes sleeping battery cameras; runs while a camera has the option on ([protocol](LOCAL-WAKEUP.md#protocol)) |
 | `coordinator.py` | `ICSeeCoordinator`: the list of configs (`CONFIGS`), abilities read once, polling, `async_update_config` |
 | `entity.py` | Base entities, `ICSeeConfigEntityDescription` (one config field), `config_entities()` |
 | `addon.py` | Firmware add-ons with settings, over the web app's `/addon/NAME` HTTP API |

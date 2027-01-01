@@ -84,7 +84,11 @@
           "channel": "Canal",
           "step": "Paso",
           "preset": "Preset",
-          "add_ptz_buttons_all_channels": "Añadir botones PTZ para todos los canales"
+          "add_ptz_buttons_all_channels": "Añadir botones PTZ para todos los canales",
+          "local_wakeup": "Despertar localmente (cámaras con batería)"
+        },
+        "data_description": {
+          "local_wakeup": "Añade un botón \"Despertar\". El router debe redirigir el puerto TCP 6612 de la cámara a Home Assistant, ver LOCAL-WAKEUP.md en GitHub."
         }
       }
     }
@@ -213,6 +217,9 @@
       },
       "sync_clock": {
         "name": "Reloj: sincronizar"
+      },
+      "wake_up": {
+        "name": "Despertar"
       }
     },
     "camera": {
@@ -793,6 +800,12 @@
     },
     "invalid_wifi_repeater_value": {
       "message": "El valor debe tener entre {min} y {max} bytes, sin saltos de línea."
+    },
+    "wakeup_no_standby": {
+      "message": "La cámara no tiene una conexión de reposo con Home Assistant. Comprueba que el router redirige su puerto TCP 6612 e inténtalo de nuevo en unos minutos."
+    },
+    "wakeup_no_server": {
+      "message": "El servidor para despertar cámaras no está en marcha. Probablemente otro programa usa el puerto TCP 6612, ver el registro."
     }
   },
   "issues": {

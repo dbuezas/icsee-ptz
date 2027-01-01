@@ -86,7 +86,11 @@
           "preset": "Preset",
           "add_ptz_buttons_all_channels": "Dodaj przyciski PTZ dla wszystkich kanałów",
           "motion_min_ms": "Minimalny czas trwania ruchu (ms)",
-          "motion_stick_ms": "Czas podtrzymania wykrywania ruchu (ms)"
+          "motion_stick_ms": "Czas podtrzymania wykrywania ruchu (ms)",
+          "local_wakeup": "Lokalne wybudzanie (kamery bateryjne)"
+        },
+        "data_description": {
+          "local_wakeup": "Dodaje przycisk „Wybudź”. Router musi przekierować port TCP 6612 kamery do Home Assistant, zobacz LOCAL-WAKEUP.md na GitHubie."
         }
       }
     }
@@ -218,6 +222,9 @@
       },
       "refresh_settings": {
         "name": "Odśwież ustawienia"
+      },
+      "wake_up": {
+        "name": "Wybudź"
       }
     },
     "camera": {
@@ -798,6 +805,12 @@
     },
     "invalid_wifi_repeater_value": {
       "message": "Wartość musi mieć od {min} do {max} bajtów, bez znaków nowej linii."
+    },
+    "wakeup_no_standby": {
+      "message": "Kamera nie ma połączenia czuwania z Home Assistant. Sprawdź, czy router przekierowuje jej port TCP 6612, i spróbuj ponownie za kilka minut."
+    },
+    "wakeup_no_server": {
+      "message": "Serwer lokalnego wybudzania nie działa. Prawdopodobnie inny program używa portu TCP 6612, zobacz dziennik."
     }
   },
   "issues": {

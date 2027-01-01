@@ -42,6 +42,7 @@ from .const import (
     CONF_ADD_PTZ_BUTTONS_ALL_CHANNELS,
     CONF_CHANNEL,
     CONF_CHANNEL_COUNT,
+    CONF_LOCAL_WAKEUP,
     CONF_MOTION_MIN_MS,
     CONF_MOTION_STICK_MS,
     CONF_PASSWORD_IS_HASH,
@@ -404,6 +405,10 @@ class OptionsFlowHandler(OptionsFlowWithReload):
                             CONF_MOTION_STICK_MS, DEFAULT_MOTION_STICK_MS
                         ),
                     ): cv.positive_int,
+                    vol.Optional(
+                        CONF_LOCAL_WAKEUP,
+                        default=options.get(CONF_LOCAL_WAKEUP, False),
+                    ): cv.boolean,
                 }
             ),
         )

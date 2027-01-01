@@ -429,6 +429,9 @@
       },
       "sync_clock": {
         "default": "mdi:clock-check"
+      },
+      "wake_up": {
+        "default": "mdi:alarm"
       }
     },
     "media_player": {

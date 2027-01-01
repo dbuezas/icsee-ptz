@@ -9,8 +9,9 @@ from homeassistant.components.button import (
     ButtonEntity,
     ButtonEntityDescription,
 )
-from homeassistant.const import EntityCategory
+from homeassistant.const import CONF_UNIQUE_ID, EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -19,12 +20,15 @@ from .const import (
     CONF_ADD_PTZ_BUTTONS_ALL_CHANNELS,
     CONF_CHANNEL,
     CONF_CHANNEL_COUNT,
+    CONF_LOCAL_WAKEUP,
     CONF_PRESET,
     CONF_STEP,
     DOMAIN,
 )
 from .coordinator import ICSeeConfigEntry, ICSeeCoordinator
+from .device import AuthFailed
 from .entity import ICSeeEntity
+from .wakeup import DATA_WAKEUP
 
 PARALLEL_UPDATES = 1
 
@@ -80,6 +84,8 @@ async def async_setup_entry(
         SyncClockButton(coordinator),
         RefreshSettingsButton(coordinator),
     ]
+    if entry.options.get(CONF_LOCAL_WAKEUP):
+        entities.append(WakeUpButton(coordinator))
     async_add_entities(entities)
 
 
@@ -160,3 +166,33 @@ class RefreshSettingsButton(ICSeeEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await _run(self.coordinator.async_refresh_all())
+
+
+class WakeUpButton(ICSeeEntity, ButtonEntity):
+    """Wake a sleeping battery camera, and wait until it is connected."""
+
+    _attr_translation_key = "wake_up"
+
+    def __init__(self, coordinator: ICSeeCoordinator) -> None:
+        super().__init__(coordinator, "wake_up")
+
+    @property
+    def available(self) -> bool:
+        return True  # it is for a camera that does not answer
+
+    async def async_press(self) -> None:
+        server = self.hass.data[DATA_WAKEUP]
+        serial = self.coordinator.config_entry.data[CONF_UNIQUE_ID]
+        if not await server.async_wake(serial) and not self.device.is_connected:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key=(
+                    "wakeup_no_standby" if server.running else "wakeup_no_server"
+                ),
+            )
+        try:
+            await _run(self.device.async_wait_awake())
+        except AuthFailed as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="invalid_auth"
+            ) from err
